@@ -1,0 +1,9 @@
+target/
+*.ndjson
+.DS_Store
+console/node_modules/
+console/dist/
+fuzz/artifacts/
+fuzz/logs/
+packaging/server/server.env
+packaging/macos/agent.env
