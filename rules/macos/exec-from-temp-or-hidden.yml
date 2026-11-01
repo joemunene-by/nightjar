@@ -1,0 +1,17 @@
+id: unsigned-exec-from-temp-or-hidden
+title: Unsigned program executed from a temporary or hidden path
+description: >
+  An unsigned or ad hoc signed binary ran from /tmp, /Users/Shared, a cache folder, or a hidden
+  directory. Second-stage payloads are usually dropped in exactly these places.
+severity: medium
+tactic: defense_evasion
+techniques: [T1036, T1564.001]
+false_positives:
+  - Build systems that compile and run test binaries out of a temporary folder (cargo, go test).
+summary: "{parent.name} launched {proc.path}"
+when:
+  kind: exec
+  proc.unsigned: true
+  proc.path|glob: ['/private/tmp/**', '/tmp/**', '/Users/Shared/**', '/private/var/tmp/**', '**/.*/**', '/Users/*/Library/Caches/**']
+  not:
+    proc.path|glob: ['/private/var/folders/**/T/rustc*/**', '**/target/debug/**', '**/target/release/**']

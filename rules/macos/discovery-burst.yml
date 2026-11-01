@@ -1,0 +1,19 @@
+id: host-discovery-burst
+title: Burst of system discovery commands from one parent
+description: >
+  One parent process ran at least six different system discovery tools within a minute. Implants
+  and post-exploitation scripts survey the host this way right after landing.
+severity: medium
+tactic: discovery
+techniques: [T1082, T1033, T1016]
+false_positives:
+  - Inventory and support scripts (MDM agents run these on a schedule; check the parent's signer).
+summary: "{parent.path} ran {proc.name} and other discovery tools"
+threshold:
+  when:
+    kind: exec
+    proc.name: [whoami, id, uname, sw_vers, system_profiler, ifconfig, networksetup, dscl, csrutil, arp, netstat, scutil, ioreg, sysctl, hostname, groups, dscacheutil, last, who, ps, lsof, kextstat, spctl, fdesetup]
+  by: parent.key
+  distinct: proc.name
+  count: 6
+  within: 60s

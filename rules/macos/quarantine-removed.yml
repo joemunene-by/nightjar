@@ -1,0 +1,19 @@
+id: quarantine-attribute-removed
+title: Gatekeeper quarantine attribute stripped
+description: >
+  xattr removes com.apple.quarantine or clears all attributes, so Gatekeeper never checks the file.
+  Malware instructions frequently ask users to run this before opening an unsigned app.
+severity: medium
+tactic: defense_evasion
+techniques: [T1553.001]
+false_positives:
+  - Developers clearing quarantine on their own builds or Homebrew casks installed with --no-quarantine.
+summary: "{parent.name} stripped quarantine: {cmdline}"
+when:
+  kind: exec
+  proc.name: xattr
+  any:
+    - all:
+        - args: [-d, -dr, -rd]
+        - args: com.apple.quarantine
+    - args: [-c, -cr, -rc]

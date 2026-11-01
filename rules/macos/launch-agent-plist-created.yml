@@ -1,0 +1,15 @@
+id: launch-agent-plist-written
+title: Launch agent or daemon plist written by a non-Apple process
+description: >
+  A property list was written into a LaunchAgents or LaunchDaemons folder by a process that is not
+  an Apple platform binary. launchd will start whatever it names at every login or boot.
+severity: medium
+tactic: persistence
+techniques: [T1543.001, T1543.004]
+false_positives:
+  - Legitimate app installers (Google updater, Zoom, Docker). Check the signing team of the writer.
+summary: "{actor.name} ({actor.team_id}) wrote {path}"
+when:
+  kind: [file_create, file_write, file_rename]
+  path|glob: ['/Users/*/Library/LaunchAgents/*.plist', '/Library/LaunchAgents/*.plist', '/Library/LaunchDaemons/*.plist']
+  actor.platform: false

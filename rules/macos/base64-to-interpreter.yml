@@ -1,0 +1,15 @@
+id: decoded-payload-to-interpreter
+title: Base64 payload decoded and run
+description: >
+  A shell command decodes base64 and pipes or passes it to an interpreter. Droppers hide the real
+  command this way so it never appears in plain text.
+severity: high
+tactic: defense_evasion
+techniques: [T1140, T1059.004]
+false_positives:
+  - Rare; some installers embed small decoded snippets.
+summary: "{cmdline}"
+when:
+  kind: exec
+  proc.name: [sh, bash, zsh, dash]
+  cmdline|re: 'base64\s+(-d|-D|--decode)[^|]*\|\s*(sh|bash|zsh|python[0-9.]*|perl|osascript)\b'

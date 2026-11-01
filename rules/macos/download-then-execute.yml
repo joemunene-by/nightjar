@@ -1,0 +1,28 @@
+id: download-then-execute
+title: File downloaded to a temporary folder and then executed
+description: >
+  curl, wget or a Python one-liner writes a file into /tmp, /Users/Shared or Downloads and the same
+  path is executed or handed to an interpreter within ten minutes. This is the core of most
+  "paste this into Terminal" infection chains.
+severity: high
+tactic: execution
+techniques: [T1105, T1204.002]
+false_positives:
+  - Installer scripts run by hand from documentation (Homebrew, rustup). Allow-list by full command line if needed.
+summary: "{proc.name} ran a file downloaded moments earlier: {cmdline}"
+sequence:
+  scope: host
+  within: 10m
+  steps:
+    - when:
+        kind: [file_create, file_write, file_rename]
+        actor.name: [curl, wget, python3, python, perl, ruby, nscurl]
+        path|glob: ['/private/tmp/**', '/tmp/**', '/Users/Shared/**', '/Users/*/Downloads/**', '/private/var/tmp/**']
+      capture:
+        file: path
+    - when:
+        kind: exec
+        any:
+          - path: $file
+          - argpaths: $file
+          - script: $file

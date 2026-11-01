@@ -1,0 +1,19 @@
+id: crontab-installed
+title: Crontab installed or edited
+description: >
+  A crontab was written for a user. Cron is rarely used on modern macOS, so a new entry often means
+  someone wants code to run on a schedule.
+severity: low
+tactic: persistence
+techniques: [T1053.003]
+false_positives:
+  - Developers and admins who still use cron.
+summary: "{actor.name}: {kind} {path}{cmdline}"
+when:
+  any:
+    - kind: [file_create, file_write, file_rename]
+      path|glob: ['/private/var/at/tabs/*', '/usr/lib/cron/tabs/*']
+    - kind: exec
+      proc.name: crontab
+      not:
+        args: [-l]

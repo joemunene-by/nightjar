@@ -1,0 +1,19 @@
+id: reverse-shell-command-line
+title: Reverse shell command line
+description: >
+  A command line matches a classic interactive reverse shell: bash redirected to /dev/tcp, netcat
+  or ncat with -e, a mkfifo relay, or a script interpreter wiring a socket to a shell.
+severity: critical
+tactic: execution
+techniques: [T1059.004, T1059.006]
+false_positives:
+  - Penetration tests and CTF practice on the machine.
+summary: "{parent.name} ran: {cmdline}"
+when:
+  kind: exec
+  any:
+    - cmdline|re: '/dev/(tcp|udp)/[^ ]+/\d+'
+    - cmdline|re: '\bn(c|cat|etcat)\b.*\s-[a-z]*[ec]\s'
+    - cmdline|re: 'mkfifo .*\b(nc|ncat|netcat|openssl)\b'
+    - cmdline|re: '(python[0-9.]*|perl|ruby|php).*socket.*(subprocess|pty\.spawn|exec|system|/bin/(ba|z)?sh)'
+    - cmdline|re: 'socat .*exec:'

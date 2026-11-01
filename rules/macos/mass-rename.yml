@@ -1,0 +1,20 @@
+id: mass-file-rename
+title: One process renamed many files in seconds
+description: >
+  A single process renamed at least 40 distinct files within 10 seconds. Ransomware encrypts files
+  and renames them with a new extension at exactly this kind of pace.
+severity: critical
+tactic: impact
+techniques: [T1486]
+false_positives:
+  - Photo or music library tools renaming in bulk; sync clients restoring folders.
+summary: "{actor.path} is renaming files quickly, latest {path}"
+threshold:
+  when:
+    kind: file_rename
+    not:
+      path|glob: ['/private/var/folders/**', '/Users/*/Library/Caches/**', '**/.git/**', '**/node_modules/**', '**/target/**']
+  by: actor.key
+  distinct: path
+  count: 40
+  within: 10s

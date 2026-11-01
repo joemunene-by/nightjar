@@ -1,0 +1,21 @@
+id: keychain-secret-dump
+title: Keychain contents dumped with the security tool
+description: >
+  The security command line tool is asked to print secrets (dump-keychain with -d, or a find-*-password
+  call with -w or -g). Infostealers and red teams use this to read saved passwords.
+severity: high
+tactic: credential_access
+techniques: [T1555.001]
+false_positives:
+  - Developer scripts that read their own API token from the keychain with find-generic-password -w.
+summary: "{parent.name} ran: {cmdline}"
+when:
+  kind: exec
+  proc.path: /usr/bin/security
+  any:
+    - all:
+        - args: dump-keychain
+        - args: -d
+    - all:
+        - args: [find-generic-password, find-internet-password]
+        - args: [-w, -g]

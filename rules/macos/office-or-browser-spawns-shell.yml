@@ -1,0 +1,15 @@
+id: document-app-spawns-shell
+title: Office app or browser started a shell or script interpreter
+description: >
+  A shell, AppleScript or script interpreter has an Office application, PDF reader or web browser
+  as its parent. Malicious documents and browser exploits pivot to a shell this way.
+severity: high
+tactic: execution
+techniques: [T1204.002, T1059]
+false_positives:
+  - Office add-ins that shell out; some browser helpers run sh for downloads on older versions.
+summary: "{parent.name} started {proc.name}: {cmdline}"
+when:
+  kind: exec
+  proc.name: [sh, bash, zsh, dash, osascript, python3, python, perl, ruby, curl, osacompile]
+  parent.name: ['Microsoft Word', 'Microsoft Excel', 'Microsoft PowerPoint', 'Microsoft Outlook', Pages, Numbers, Keynote, Preview, 'Adobe Acrobat', 'Google Chrome Helper', 'Safari', 'firefox', 'Brave Browser Helper', 'Microsoft Edge Helper']
