@@ -1,0 +1,33 @@
+id: local-account-manipulated
+title: Local account password reset or admin rights granted from the command line
+description: >
+  dscl -passwd or sysadminctl -resetPasswordFor set a local account's password, or dscl or
+  dseditgroup added a user to the admin or wheel group. Attackers use these to take over an
+  existing account or give their own account administrator rights.
+severity: high
+tactic: persistence
+techniques: [T1098]
+references:
+  - https://attack.mitre.org/techniques/T1098/
+false_positives:
+  - IT staff resetting a password or promoting a user by hand; MDM usually does this instead.
+summary: "{parent.name} ran {proc.name} to change a local account"
+when:
+  kind: exec
+  any:
+    - all:
+        - proc.name: dscl
+        - args: [-passwd, passwd]
+    - all:
+        - proc.name: sysadminctl
+        - args: -resetPasswordFor
+    - all:
+        - proc.name: dscl
+        - args: [-append, append, -merge, merge, -create, create]
+        - args|re: '^/Groups/(admin|wheel)$'
+        - args: GroupMembership
+    - all:
+        - proc.name: dseditgroup
+        - args: edit
+        - args|re: '(?-i)^-a$'
+        - args: [admin, wheel]

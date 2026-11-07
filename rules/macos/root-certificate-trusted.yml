@@ -1,0 +1,19 @@
+id: root-certificate-trusted
+title: Certificate added to the trust store from the command line
+description: >
+  security add-trusted-cert marked a certificate as trusted. A rogue root lets an attacker
+  intercept TLS traffic from every app and makes their signed payloads look valid to tools that
+  rely on the keychain trust settings.
+severity: high
+tactic: defense_evasion
+techniques: [T1553.004]
+references:
+  - https://attack.mitre.org/techniques/T1553/004/
+false_positives:
+  - mkcert -install and debugging proxies (Charles, Proxyman, mitmproxy) installing their own root.
+  - Corporate setup scripts adding an internal CA.
+summary: "{parent.name} trusted a certificate: {cmdline}"
+when:
+  kind: exec
+  proc.path: /usr/bin/security
+  args: add-trusted-cert

@@ -1,0 +1,15 @@
+id: background-item-from-temp-path
+title: Login or background item registered for a program in a temporary or hidden path
+description: >
+  macOS registered a new launch agent, daemon or login item whose program lives in a temporary,
+  shared or hidden location. Real software installs into /Applications or /Library.
+severity: high
+tactic: persistence
+techniques: [T1543.001, T1547.015]
+false_positives:
+  - Developer tools registering helpers from a build folder.
+summary: "new {mechanism} runs {program}"
+when:
+  kind: persistence
+  any:
+    - program|glob: ['/private/tmp/**', '/tmp/**', '/Users/Shared/**', '/private/var/folders/**', '**/.*/**', '**/.*']

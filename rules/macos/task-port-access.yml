@@ -1,0 +1,15 @@
+id: task-port-taken-by-unsigned
+title: Unsigned process took another process's task port
+description: >
+  task_for_pid hands over full control of the target's memory and threads. Debuggers do this
+  legitimately; unsigned tools doing it to other processes point to injection or credential theft.
+severity: high
+tactic: defense_evasion
+techniques: [T1055]
+false_positives:
+  - lldb or other debuggers built locally; Xcode's are signed by Apple.
+summary: "{actor.path} took the task port of {target.path}"
+when:
+  kind: process_access
+  access: task_for_pid
+  actor.unsigned: true

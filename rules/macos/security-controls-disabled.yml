@@ -1,0 +1,29 @@
+id: macos-security-control-disabled
+title: macOS security control turned off
+description: >
+  A command turns off Gatekeeper, quarantine, the application firewall, or unloads Apple's XProtect
+  services. Attackers do this to run payloads without prompts.
+severity: high
+tactic: defense_evasion
+techniques: [T1562.001]
+false_positives:
+  - IT staff changing policy by hand; MDM normally does this through profiles instead.
+summary: "{cmdline}"
+when:
+  kind: exec
+  any:
+    - all:
+        - proc.name: spctl
+        - args: [--master-disable, --global-disable, --disable]
+    - all:
+        - proc.name: defaults
+        - cmdline|contains: LSQuarantine
+        - args|re: '^(no|false|0)$'
+    - all:
+        - proc.name: socketfilterfw
+        - args: --setglobalstate
+        - args: 'off'
+    - all:
+        - proc.name: launchctl
+        - args: [unload, bootout, disable]
+        - cmdline|re: 'xprotect|com\.apple\.(mrt|syspolicyd)'

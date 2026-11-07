@@ -1,0 +1,17 @@
+id: edr-sensor-tampering
+title: Attempt to kill the security sensor
+description: >
+  A process sent a terminating signal to the Nightjar agent, its eslogger feed, or Apple's own
+  protection services. Malware tries to blind the sensor before it acts.
+severity: critical
+tactic: defense_evasion
+techniques: [T1562.001]
+false_positives:
+  - An administrator stopping the agent for maintenance.
+summary: "{actor.path} sent signal {signal} to {target.path}"
+when:
+  kind: signal
+  signal: [9, 15, 2, 17]
+  target.name: [nightjar-agent, eslogger, XProtect, XprotectService, syspolicyd, endpointsecurityd]
+  not:
+    actor.name: [launchd, nightjar-agent]

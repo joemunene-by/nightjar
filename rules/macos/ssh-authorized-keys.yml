@@ -1,0 +1,14 @@
+id: ssh-authorized-keys-changed
+title: SSH authorized_keys changed
+description: >
+  A user's authorized_keys file was created or modified, adding a key that can log in without a
+  password.
+severity: medium
+tactic: persistence
+techniques: [T1098.004]
+false_positives:
+  - Users adding their own keys with ssh-copy-id.
+summary: "{actor.name} changed {path}"
+when:
+  kind: [file_write, file_create, file_rename]
+  path|glob: ['/Users/*/.ssh/authorized_keys', '/Users/*/.ssh/authorized_keys2', '/var/root/.ssh/authorized_keys']

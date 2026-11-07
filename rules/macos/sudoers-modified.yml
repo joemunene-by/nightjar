@@ -1,0 +1,14 @@
+id: sudoers-modified
+title: Sudo configuration changed
+description: >
+  /etc/sudoers or a file in /etc/sudoers.d was written. Adding a NOPASSWD rule is a common way to
+  keep root access.
+severity: high
+tactic: privilege_escalation
+techniques: [T1548.003]
+false_positives:
+  - Configuration management (Ansible, Jamf) applying policy.
+summary: "{actor.path} wrote {path}"
+when:
+  kind: [file_write, file_create, file_rename]
+  path|glob: ['/private/etc/sudoers', '/etc/sudoers', '/private/etc/sudoers.d/**', '/etc/sudoers.d/**']

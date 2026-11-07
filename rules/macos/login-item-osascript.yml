@@ -1,0 +1,15 @@
+id: login-item-added-via-applescript
+title: Login item added with AppleScript
+description: >
+  osascript tells System Events to make a login item. Adware and stealers use this to come back
+  after a reboot without touching launchd folders.
+severity: medium
+tactic: persistence
+techniques: [T1547.015]
+false_positives:
+  - Apps adding themselves as login items through an AppleScript helper (most use SMAppService instead).
+summary: "{parent.name}: {cmdline}"
+when:
+  kind: exec
+  proc.name: osascript
+  cmdline|re: 'make\s+(new\s+)?login item'

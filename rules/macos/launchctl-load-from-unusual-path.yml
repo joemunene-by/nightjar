@@ -1,0 +1,20 @@
+id: launchctl-load-from-unusual-path
+title: launchctl loaded a plist from a temporary or user document folder
+description: >
+  launchctl load or bootstrap was pointed at a property list in /tmp, /Users/Shared, a cache
+  folder, a hidden folder, or the user's Downloads, Desktop or Documents. Installers load plists
+  from LaunchAgents and LaunchDaemons; loading one straight from a scratch location starts a job
+  immediately without the usual install step.
+severity: high
+tactic: execution
+techniques: [T1569.001, T1543.001]
+references:
+  - https://attack.mitre.org/techniques/T1569/001/
+false_positives:
+  - Developers testing a launchd job from a working copy before installing it.
+summary: "{parent.name}: {cmdline}"
+when:
+  kind: exec
+  proc.name: launchctl
+  args: [load, bootstrap]
+  argpaths|glob: ['/tmp/**.plist', '/var/tmp/**.plist', '/var/folders/**.plist', '/Users/Shared/**.plist', '/Users/*/Downloads/**.plist', '/Users/*/Desktop/**.plist', '/Users/*/Documents/**.plist', '**/.*/**.plist']

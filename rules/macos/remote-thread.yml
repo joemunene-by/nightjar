@@ -1,0 +1,15 @@
+id: remote-thread-created
+title: Thread created inside another process
+description: >
+  One process created a thread in another. On macOS this almost never happens outside debuggers,
+  so it is a strong sign of code injection.
+severity: critical
+tactic: defense_evasion
+techniques: [T1055]
+false_positives:
+  - Debuggers and some accessibility tools.
+summary: "{actor.path} injected a thread into {target.path}"
+when:
+  kind: remote_thread
+  not:
+    actor.signing_id: [com.apple.debugserver, com.apple.lldb]

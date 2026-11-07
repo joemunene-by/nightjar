@@ -1,0 +1,17 @@
+id: shell-history-cleared
+title: Shell history deleted or truncated
+description: >
+  A shell history file was deleted, or a command cleared history. Intruders do this to hide the
+  commands they ran.
+severity: medium
+tactic: defense_evasion
+techniques: [T1070.003]
+false_positives:
+  - Users cleaning up history on purpose.
+summary: "{actor.name}: {kind} {path}"
+when:
+  any:
+    - kind: file_delete
+      path|glob: ['/Users/*/.zsh_history', '/Users/*/.bash_history', '/var/root/.zsh_history', '/Users/*/.zsh_sessions/**']
+    - kind: exec
+      cmdline|re: '(history\s+-c|>\s*~?/?[^ ]*\.(zsh|bash)_history|unset\s+HISTFILE|log\s+erase)'

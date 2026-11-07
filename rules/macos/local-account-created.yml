@@ -1,0 +1,20 @@
+id: local-account-created
+title: Local user account created from the command line
+description: >
+  dscl or sysadminctl created a local user. Attackers add a hidden admin to keep access.
+severity: high
+tactic: persistence
+techniques: [T1136.001]
+false_positives:
+  - IT provisioning scripts.
+summary: "{cmdline}"
+when:
+  kind: exec
+  any:
+    - all:
+        - proc.name: dscl
+        - args: [-create, create]
+        - args|startswith: /Users/
+    - all:
+        - proc.name: sysadminctl
+        - args: -addUser
