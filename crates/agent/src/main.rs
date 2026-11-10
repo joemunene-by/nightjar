@@ -1,4 +1,5 @@
 mod macos;
+mod respond;
 mod ship;
 
 use std::io::Write;
@@ -39,6 +40,9 @@ enum Cmd {
         /// Where undeliverable batches wait for the server to come back.
         #[arg(long, default_value = "/var/db/nightjar/spool")]
         spool: PathBuf,
+        /// Validate isolate_host rulesets with `pfctl -n` but never load them (for testing).
+        #[arg(long)]
+        isolate_dry_run: bool,
     },
     /// Normalize a saved `eslogger --format json` capture into Nightjar NDJSON.
     Replay { file: PathBuf },
@@ -51,7 +55,7 @@ async fn main() -> Result<()> {
     let host = cli.host.unwrap_or_else(node_name);
     match cli.cmd {
         Cmd::Replay { file } => replay(&file, &host),
-        Cmd::Run { out, events, server, token, spool } => {
+        Cmd::Run { out, events, server, token, spool, isolate_dry_run } => {
             let ship = match server {
                 Some(url) => Some(ship::ShipConfig {
                     url,
@@ -63,7 +67,7 @@ async fn main() -> Result<()> {
                 }),
                 None => None,
             };
-            run(&host, out, events, ship).await
+            run(&host, out, events, ship, isolate_dry_run).await
         }
     }
 }
@@ -110,7 +114,13 @@ impl Sink {
     }
 }
 
-async fn run(host: &str, out: Option<PathBuf>, events: Option<Vec<String>>, ship: Option<ship::ShipConfig>) -> Result<()> {
+async fn run(
+    host: &str,
+    out: Option<PathBuf>,
+    events: Option<Vec<String>>,
+    ship: Option<ship::ShipConfig>,
+    isolate_dry_run: bool,
+) -> Result<()> {
     if !cfg!(target_os = "macos") {
         bail!("live collection is macOS-only in this build; the Linux eBPF collector is a separate binary");
     }
@@ -132,15 +142,20 @@ async fn run(host: &str, out: Option<PathBuf>, events: Option<Vec<String>>, ship
         (Some(cfg), _) => {
             let (tx, rx) = tokio::sync::mpsc::channel(20_000);
             let (atx, mut arx) = tokio::sync::mpsc::channel(64);
+            let responder = std::sync::Arc::new(respond::Responder::new(
+                own,
+                es_pid,
+                cfg.url.clone(),
+                cfg.token.clone(),
+                cfg.spool.clone(),
+                isolate_dry_run,
+            )?);
             let shipper = ship::Shipper::new(cfg)?;
             shipper_task = Some(tokio::spawn(shipper.run(rx, atx)));
             tokio::spawn(async move {
                 while let Some(a) = arx.recv().await {
-                    tracing::info!(
-                        id = a.id(),
-                        action = a.name(),
-                        "response action received; this build does not carry out actions yet"
-                    );
+                    tracing::info!(id = a.id(), action = a.name(), "response action received");
+                    tokio::spawn(responder.clone().handle(a));
                 }
             });
             Sink::Server(tx)
