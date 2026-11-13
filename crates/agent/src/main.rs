@@ -1,4 +1,5 @@
 mod macos;
+mod net;
 mod respond;
 mod ship;
 
@@ -37,6 +38,9 @@ enum Cmd {
         server: Option<String>,
         #[arg(long, env = "NIGHTJAR_AGENT_TOKEN", hide_env_values = true)]
         token: Option<String>,
+        /// Seconds between network socket snapshots; 0 turns network telemetry off.
+        #[arg(long, default_value_t = net::DEFAULT_INTERVAL.as_secs())]
+        net_interval: u64,
         /// Where undeliverable batches wait for the server to come back.
         #[arg(long, default_value = "/var/db/nightjar/spool")]
         spool: PathBuf,
@@ -55,7 +59,7 @@ async fn main() -> Result<()> {
     let host = cli.host.unwrap_or_else(node_name);
     match cli.cmd {
         Cmd::Replay { file } => replay(&file, &host),
-        Cmd::Run { out, events, server, token, spool, isolate_dry_run } => {
+        Cmd::Run { out, events, server, token, net_interval, spool, isolate_dry_run } => {
             let ship = match server {
                 Some(url) => Some(ship::ShipConfig {
                     url,
@@ -67,7 +71,7 @@ async fn main() -> Result<()> {
                 }),
                 None => None,
             };
-            run(&host, out, events, ship, isolate_dry_run).await
+            run(&host, out, events, ship, isolate_dry_run, net_interval).await
         }
     }
 }
@@ -120,6 +124,7 @@ async fn run(
     events: Option<Vec<String>>,
     ship: Option<ship::ShipConfig>,
     isolate_dry_run: bool,
+    net_interval: u64,
 ) -> Result<()> {
     if !cfg!(target_os = "macos") {
         bail!("live collection is macOS-only in this build; the Linux eBPF collector is a separate binary");
@@ -167,18 +172,32 @@ async fn run(
     };
     tracing::info!(host, events = events.len(), "collecting");
 
+    let mut netpoll = net::NetPoller::new(host);
+    let mut tick = tokio::time::interval(std::time::Duration::from_secs(net_interval.max(1)));
+    tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+
     let mut seq = 0u64;
     loop {
         tokio::select! {
             line = lines.next_line() => {
                 let Some(line) = line? else { bail!("eslogger exited") };
                 match macos::parse_line(&line, host, seq) {
-                    Ok(Some(ev)) if !is_self(&ev, own, es_pid) => {
-                        sink.send(ev).await?;
-                        seq += 1;
+                    Ok(Some(ev)) => {
+                        netpoll.observe(&ev);
+                        if !is_self(&ev, own, es_pid) {
+                            sink.send(ev).await?;
+                            seq += 1;
+                        }
                     }
-                    Ok(_) => {}
+                    Ok(None) => {}
                     Err(e) => tracing::debug!("skipped: {e}"),
+                }
+            }
+            _ = tick.tick(), if net_interval > 0 => {
+                for mut ev in netpoll.poll() {
+                    ev.seq = seq;
+                    sink.send(ev).await?;
+                    seq += 1;
                 }
             }
             _ = tokio::signal::ctrl_c() => break,
