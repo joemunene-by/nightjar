@@ -1,0 +1,20 @@
+id: interpreter-to-reverse-shell-port
+title: Interpreter connected to a common reverse shell port
+description: >
+  A shell, script interpreter or netcat-style relay connected out to a port that offensive tools
+  use by default, such as Metasploit's 4444 or 1337 and 31337. Interpreters reaching these ports
+  is a strong sign of a hand-rolled reverse shell or a stager calling home.
+severity: critical
+tactic: command_and_control
+techniques: [T1571, T1059]
+references:
+  - https://attack.mitre.org/techniques/T1571/
+false_positives:
+  - Penetration tests and CTF practice on the machine.
+  - Developers running a local service on one of these ports and testing it from a script on another host.
+summary: "{proc.name} connected to {remote}"
+when:
+  kind: network
+  direction: outbound
+  proc.name|re: '^(sh|bash|zsh|dash|ksh|python[0-9.]*|perl[0-9.]*|ruby|php|osascript|node|nc|ncat|netcat|socat|openssl)$'
+  remote_port: [1234, 1337, 4242, 4444, 4445, 5555, 6666, 6667, 7777, 8888, 9001, 9999, 31337]

@@ -1,0 +1,22 @@
+id: download-tool-to-raw-ip
+title: curl or wget fetching from a bare IP address
+description: >
+  curl or wget connected out while its command line names a URL with a literal IP address
+  instead of a host name. Droppers and second stages are often served from short-lived servers
+  with no DNS name, so a fetch by bare IP from a download tool deserves a look. The connection
+  event is joined to the exec event of the same process image to read the command line.
+severity: medium
+tactic: command_and_control
+techniques: [T1105]
+references:
+  - https://attack.mitre.org/techniques/T1105/
+false_positives:
+  - Admins and developers testing servers on the local network by IP.
+summary: "{proc.cmdline}"
+when:
+  kind: network
+  direction: outbound
+  proc.name: [curl, wget]
+  proc.cmdline|re: '(https?|ftp)://(\d{1,3}\.){3}\d{1,3}([:/]|\s|$)'
+  not:
+    remote_ip|re: '^(127\.|::1$)'

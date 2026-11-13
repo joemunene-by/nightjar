@@ -1,0 +1,20 @@
+id: osascript-outbound-connection
+title: AppleScript process talking to the network
+description: >
+  osascript holds an outbound connection to a non-loopback host. AppleScript and JXA rarely need
+  the network themselves, but macOS stealers such as Atomic and Poseidon use JXA with
+  NSURLSession, or osascript wrappers, to send collected data out and to fetch next stages.
+severity: high
+tactic: exfiltration
+techniques: [T1059.002, T1041]
+references:
+  - https://attack.mitre.org/techniques/T1059/002/
+false_positives:
+  - Automation scripts that post to a web hook straight from JXA.
+summary: "osascript (parent {parent.name}) connected to {remote}"
+when:
+  kind: network
+  direction: outbound
+  proc.name: osascript
+  not:
+    remote_ip|re: '^(127\.|::1$)'

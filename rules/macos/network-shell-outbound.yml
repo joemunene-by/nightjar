@@ -1,0 +1,22 @@
+id: shell-outbound-connection
+title: Shell process opened a network connection
+description: >
+  A shell such as bash or zsh holds an outbound TCP connection to a host that is not on the
+  loopback interface. Shells never open sockets on their own; when one does it is almost always
+  bash's /dev/tcp redirection or a shell whose standard streams were handed a socket, which is
+  how a reverse shell looks from the kernel's side.
+severity: high
+tactic: command_and_control
+techniques: [T1059.004, T1095]
+references:
+  - https://attack.mitre.org/techniques/T1095/
+false_positives:
+  - Hand-written health checks that use /dev/tcp to probe a port.
+summary: "{proc.name} (parent {parent.name}) connected to {remote}"
+when:
+  kind: network
+  direction: outbound
+  protocol: tcp
+  proc.name: [sh, bash, zsh, dash, ksh, tcsh, csh, fish]
+  not:
+    remote_ip|re: '^(127\.|::1$)'

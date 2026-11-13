@@ -1,0 +1,21 @@
+id: unsigned-process-listening
+title: Unsigned program listening on the network
+description: >
+  A program with no code signing identity (unsigned or ad hoc signed) opened a TCP listening
+  socket that other machines can reach. Bind shells and implant control channels are usually
+  unsigned binaries dropped on disk, while legitimate servers on a Mac are signed.
+severity: medium
+tactic: command_and_control
+techniques: [T1095, T1571]
+references:
+  - https://attack.mitre.org/techniques/T1095/
+false_positives:
+  - Developers running servers they compiled locally (cargo, go build and clang produce ad hoc signed binaries) bound to all interfaces.
+summary: "{proc.path} is listening on {local}"
+when:
+  kind: network
+  direction: listen
+  protocol: tcp
+  proc.unsigned: true
+  not:
+    local_ip|re: '^(127\.|::1$)'
