@@ -1,0 +1,21 @@
+id: kernel-extension-loaded-manually
+title: Kernel extension loaded from the command line
+description: >
+  kextload, kextutil or kmutil load was run by hand. Third party kexts are deprecated and need
+  reduced security plus user approval, so a manual load usually means a rootkit or an attempt to
+  load an old vulnerable driver.
+severity: medium
+tactic: persistence
+techniques: [T1547.006]
+references:
+  - https://attack.mitre.org/techniques/T1547/006/
+false_positives:
+  - Kernel extension developers testing their own kext on a test machine.
+summary: "{parent.name}: {cmdline}"
+when:
+  kind: exec
+  any:
+    - proc.name: [kextload, kextutil]
+    - all:
+        - proc.name: kmutil
+        - args: load

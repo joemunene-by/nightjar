@@ -1,0 +1,21 @@
+id: interpreter-fetch-and-exec
+title: Script interpreter one-liner downloads and runs code
+description: >
+  Python, Ruby, Node or Perl was given inline code (-c or -e) that both fetches something over
+  HTTP and evaluates or executes it. This is a fileless download cradle: the second stage never
+  touches disk, so rules that watch for a dropped file do not see it.
+severity: high
+tactic: execution
+techniques: [T1059.006, T1059.007, T1105]
+references:
+  - https://attack.mitre.org/techniques/T1059/006/
+false_positives:
+  - Bootstrap one-liners copied from project documentation that fetch and eval an installer.
+summary: "{parent.name} ran {proc.name} with an inline download cradle: {cmdline}"
+when:
+  kind: exec
+  proc.name|re: '^(python[0-9.]*|ruby|node|perl)$'
+  args: [-c, -e, --eval, -p, --print]
+  cmdline|re|all:
+    - 'urlopen|urllib|requests\.(get|post)|http\.client|Net::HTTP|open-uri|URI\.open|https?\.get\(|require\(.https?.\)|fetch\(|LWP::|HTTP::Tiny|\bcurl\b|\bwget\b'
+    - '\bexec\(|\beval\(?|subprocess|os\.system|os\.popen|\bsystem\(|child_process|execSync|instance_eval|new Function\('

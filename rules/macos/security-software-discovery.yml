@@ -1,0 +1,27 @@
+id: security-software-discovery
+title: Process list searched for security tools
+description: >
+  ps and a grep for a security product name ran under the same parent within a few seconds, the
+  pattern of a script checking for Little Snitch, LuLu, Objective-See tools or a commercial EDR
+  before deciding whether to continue. Both halves are separate execs when a shell runs a pipe,
+  so this is a threshold over the parent rather than one command line.
+severity: low
+tactic: discovery
+techniques: [T1518.001]
+references:
+  - https://attack.mitre.org/techniques/T1518/001/
+false_positives:
+  - Users checking whether their own security tools are running.
+summary: "{parent.name} searched the process list for security tools (latest: {cmdline})"
+threshold:
+  when:
+    kind: exec
+    any:
+      - proc.name: ps
+      - all:
+          - proc.name: [grep, egrep, pgrep]
+          - cmdline|re: '\b(little ?snitch|lulu|knockknock|blockblock|reikey|oversight|objective-see|crowdstrike|falcond|falconctl|sentinelone|sentineld|sentinelctl|carbon ?black|cbagent|cylance|sophos|eset|malwarebytes|kaspersky|bitdefender|avast|xprotect|nightjar|jamf ?protect|santad|santactl)\b'
+  by: parent.key
+  distinct: proc.name
+  count: 2
+  within: 5s

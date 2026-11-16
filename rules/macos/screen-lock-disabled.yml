@@ -1,0 +1,27 @@
+id: screen-lock-disabled
+title: Screen lock password turned off
+description: >
+  sysadminctl -screenLock off, or a defaults write of askForPassword 0 for the screen saver,
+  stops macOS asking for a password when the screen wakes. Remote access tools and insiders do
+  this so an unattended session stays usable.
+severity: medium
+tactic: defense_evasion
+techniques: [T1562.001]
+references:
+  - https://attack.mitre.org/techniques/T1562/001/
+false_positives:
+  - Kiosk or lab machine setup scripts.
+summary: "{parent.name}: {cmdline}"
+when:
+  kind: exec
+  any:
+    - all:
+        - proc.name: sysadminctl
+        - args: -screenLock
+        - args: 'off'
+    - all:
+        - proc.name: defaults
+        - args: write
+        - args: com.apple.screensaver
+        - args: askForPassword
+        - args|re: '^(0|false|no)$'

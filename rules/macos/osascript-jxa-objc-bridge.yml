@@ -1,0 +1,22 @@
+id: osascript-jxa-objc-bridge
+title: JavaScript for Automation calling native APIs through the ObjC bridge
+description: >
+  osascript ran JavaScript for Automation (-l JavaScript) that imports frameworks or calls Cocoa
+  classes through the ObjC bridge, or ran a JXA script out of a temporary or hidden folder. Mythic's
+  Apfell agent and several stealers use JXA this way to download, decode and run payloads without
+  dropping a binary.
+severity: high
+tactic: execution
+techniques: [T1059.007, T1106]
+references:
+  - https://attack.mitre.org/techniques/T1059/007/
+false_positives:
+  - Power users automating apps with JXA that reaches into Cocoa (clipboard or file managers).
+summary: "{parent.name} ran JXA with the ObjC bridge: {cmdline}"
+when:
+  kind: exec
+  proc.name: osascript
+  args: javascript
+  any:
+    - cmdline|re: 'ObjC\.(import|bindFunction|castRefToObject|registerSubclass|unwrap)|\$\.NS[a-z]+\.|\$\.(system|popen|dlopen)\('
+    - argpaths|glob: ['/tmp/**.js', '/tmp/**.scpt', '/var/tmp/**.js', '/var/folders/**.js', '/var/folders/**.scpt', '/Users/Shared/**.js', '/Users/Shared/**.scpt', '**/.*/**.js', '**/.*/**.scpt']

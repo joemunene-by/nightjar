@@ -1,0 +1,22 @@
+id: system-extension-protection-weakened
+title: System extension checks turned off or extensions removed
+description: >
+  systemextensionsctl switched on developer mode, reset extension state, or uninstalled an
+  extension. Endpoint security and network filter products run as system extensions, so removing
+  one or relaxing the checks blinds the defences that depend on them.
+severity: high
+tactic: defense_evasion
+techniques: [T1562.001]
+references:
+  - https://attack.mitre.org/techniques/T1562/001/
+false_positives:
+  - Developers of system extensions toggling developer mode or cleaning up test builds.
+summary: "{parent.name}: {cmdline}"
+when:
+  kind: exec
+  proc.name: systemextensionsctl
+  any:
+    - all:
+        - args: developer
+        - args: 'on'
+    - args: [reset, uninstall]

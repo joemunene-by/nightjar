@@ -1,0 +1,26 @@
+id: insecure-download-from-ip-address
+title: TLS verification disabled for a download from a public IP address
+description: >
+  curl or wget was told to skip certificate checks (-k, --insecure, --no-check-certificate) for an
+  https URL that names a public IP address. Second stages served from throwaway servers have no
+  valid certificate for a bare IP, so the dropper turns verification off. Fires at exec time, so
+  it still works when the connection fails or network telemetry is off.
+severity: medium
+tactic: command_and_control
+techniques: [T1105, T1071.001]
+references:
+  - https://attack.mitre.org/techniques/T1105/
+false_positives:
+  - Admins testing a server by IP before its certificate is in place. Loopback and private ranges are excluded.
+summary: "{parent.name} ran: {cmdline}"
+when:
+  kind: exec
+  proc.name: [curl, wget]
+  any:
+    - args: [--insecure, --no-check-certificate]
+    - all:
+        - proc.name: curl
+        - args|re: '(?-i)^-[a-zA-Z]*k[a-zA-Z]*$'
+  cmdline|re: 'https://\d{1,3}(\.\d{1,3}){3}([:/\s]|$)'
+  not:
+    cmdline|re: 'https://(127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|169\.254\.|0\.0\.0\.0)'

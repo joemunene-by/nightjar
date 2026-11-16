@@ -1,0 +1,29 @@
+id: wallet-and-key-file-search
+title: Search for crypto wallets or private key files
+description: >
+  find, mdfind, locate or fd searched for cryptocurrency wallet data (Electrum, Exodus, MetaMask,
+  wallet.dat, seed phrases) or swept the whole disk or home folder for private keys and password
+  databases. Infostealers enumerate these before copying them out.
+severity: medium
+tactic: credential_access
+techniques: [T1552.001, T1083]
+references:
+  - https://attack.mitre.org/techniques/T1552/001/
+false_positives:
+  - Users looking for their own wallet backup or an SSH key they misplaced.
+summary: "{parent.name} searched for secrets: {cmdline}"
+when:
+  kind: exec
+  proc.name: [find, mdfind, locate, fd]
+  any:
+    - cmdline|re: 'wallet\.dat|electrum|exodus|metamask|nkbihfbeogaeaoehlefnkodbefgpgknn|atomic ?wallet|ledger ?live|coinomi|trezor|seed ?phrase|mnemonic'
+    - all:
+        - cmdline|re: 'id_(rsa|dsa|ecdsa|ed25519)\b|\.kdbx\b|\.(pem|p12|pfx|ovpn)\b|keychain-db'
+        - any:
+            - all:
+                - proc.name: mdfind
+                - not:
+                    args: -onlyin
+            - all:
+                - proc.name: [find, fd]
+                - args|re: '^(/|/Users/?|/Users/[^/]+/?|~/?|/Volumes/?)$'

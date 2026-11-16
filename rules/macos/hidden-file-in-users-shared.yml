@@ -1,0 +1,19 @@
+id: hidden-file-in-users-shared
+title: Hidden file created in /Users/Shared
+description: >
+  A file or folder whose name starts with a dot was created in /Users/Shared. The folder is
+  writable by every user and survives account changes, and macOS malware (for example Atomic,
+  XLoader and several adware families) hides payloads and staging data there under dot names.
+severity: medium
+tactic: defense_evasion
+techniques: [T1564.001]
+references:
+  - https://attack.mitre.org/techniques/T1564/001/
+false_positives:
+  - Shared licence or cache files that some cross-platform apps hide in /Users/Shared.
+summary: "{actor.path} created hidden {path}"
+when:
+  kind: [file_create, file_rename]
+  path|glob: ['/Users/Shared/.*', '/Users/Shared/**/.*', '/Users/Shared/.*/**', '/Users/Shared/**/.*/**']
+  not:
+    path|glob: ['**/.DS_Store', '**/.localized', '**/._*', '**/.com.apple.*']

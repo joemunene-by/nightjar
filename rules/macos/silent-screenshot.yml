@@ -1,0 +1,15 @@
+id: silent-screen-capture
+title: Silent screen capture from the command line
+description: >
+  screencapture ran with -x, which suppresses the shutter sound, from something other than a user
+  clicking in the GUI. Spyware takes periodic screenshots this way.
+severity: medium
+tactic: collection
+techniques: [T1113]
+false_positives:
+  - Screenshot automation scripts the user wrote.
+summary: "{parent.name} took a silent screenshot: {cmdline}"
+when:
+  kind: exec
+  proc.name: screencapture
+  args|re: '^-[a-z]*x'

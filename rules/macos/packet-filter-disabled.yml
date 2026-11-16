@@ -1,0 +1,27 @@
+id: packet-filter-disabled
+title: pf packet filter disabled or flushed
+description: >
+  pfctl turned the packet filter off (-d) or flushed all of its rules outside an anchor. Malware
+  does this to undo host firewall rules, including the isolation rules an EDR adds during
+  containment.
+severity: high
+tactic: defense_evasion
+techniques: [T1562.004]
+references:
+  - https://attack.mitre.org/techniques/T1562/004/
+false_positives:
+  - VPN or firewall apps resetting pf when they disconnect (check the parent's signer).
+summary: "{parent.name}: {cmdline}"
+when:
+  kind: exec
+  proc.name: pfctl
+  any:
+    - args|re: '(?-i)^-[qv]*d[qv]*$'
+    - all:
+        - args|re: '(?-i)^-F$'
+        - args: [all, rules]
+    - args|re: '(?-i)^-F(a|r)$'
+  not:
+    any:
+      - args|re: '(?-i)^-a$'
+      - parent.name: nightjar-agent

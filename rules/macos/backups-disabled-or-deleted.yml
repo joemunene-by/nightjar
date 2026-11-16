@@ -1,0 +1,23 @@
+id: backups-disabled-or-deleted
+title: Time Machine backups disabled or snapshots deleted
+description: >
+  tmutil turned off Time Machine, removed a destination, or deleted backups or local APFS
+  snapshots, or diskutil deleted an APFS snapshot. Ransomware removes these first so files cannot
+  be restored after encryption.
+severity: high
+tactic: impact
+techniques: [T1490]
+references:
+  - https://attack.mitre.org/techniques/T1490/
+false_positives:
+  - Disk cleaning tools and users freeing space by deleting local snapshots.
+summary: "{parent.name}: {cmdline}"
+when:
+  kind: exec
+  any:
+    - all:
+        - proc.name: tmutil
+        - args: [disable, disablelocal, deletelocalsnapshots, delete, removedestination]
+    - all:
+        - proc.name: diskutil
+        - args: deleteSnapshot

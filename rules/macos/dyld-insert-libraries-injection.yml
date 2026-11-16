@@ -1,0 +1,22 @@
+id: dyld-insert-libraries-injection
+title: Library injected with DYLD_INSERT_LIBRARIES
+description: >
+  A command line sets DYLD_INSERT_LIBRARIES, either as an env assignment or through launchctl
+  setenv, so the dynamic linker loads an extra library into the program that starts next. On
+  binaries without hardened runtime this runs attacker code inside a trusted process and inherits
+  its privacy permissions.
+severity: high
+tactic: defense_evasion
+techniques: [T1574.006]
+references:
+  - https://attack.mitre.org/techniques/T1574/006/
+false_positives:
+  - Developers loading their own interposing libraries while debugging; libgmalloc and Xcode sanitizer runtimes are excluded.
+summary: "{parent.name}: {cmdline}"
+when:
+  kind: exec
+  cmdline|re: 'DYLD_INSERT_LIBRARIES=\S|setenv\s+DYLD_INSERT_LIBRARIES\s+\S'
+  not:
+    any:
+      - proc.name: [grep, egrep, fgrep, rg, ag, man, less, more, cat, strings, otool, nm, mdfind, codesign, log]
+      - cmdline|re: 'DYLD_INSERT_LIBRARIES=(/usr/lib/libgmalloc\.dylib|/Applications/Xcode[^ ]*\.app/)'

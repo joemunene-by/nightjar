@@ -1,0 +1,16 @@
+id: user-data-archived-to-temp
+title: User documents archived into a temporary folder
+description: >
+  zip, ditto or tar packed the user's Desktop, Documents, keychains or browser profiles into an
+  archive in a temporary location, the usual staging step before exfiltration.
+severity: high
+tactic: collection
+techniques: [T1560.001, T1005]
+false_positives:
+  - Backup scripts that write to /tmp before uploading.
+summary: "{cmdline}"
+when:
+  kind: exec
+  proc.name: [zip, ditto, tar, 7z, 7zz]
+  cmdline|re: '(Desktop|Documents|Library/Keychains|Library/Application Support/(Google/Chrome|Firefox|BraveSoftware)|Cookies)'
+  cmdline|re|all: ['(/private)?/tmp/|/Users/Shared/|/var/tmp/']

@@ -1,0 +1,28 @@
+id: applescript-reads-notes-or-safari
+title: AppleScript reading Notes or Safari data
+description: >
+  osascript asked Notes for note contents, asked Safari for page source, tab contents or to run
+  JavaScript, or referenced the Notes database or Safari's data folders. Atomic and similar
+  stealers collect notes, cookies and browsing data this way because AppleScript inherits the
+  user's automation and file access.
+severity: medium
+tactic: collection
+techniques: [T1005, T1059.002]
+references:
+  - https://attack.mitre.org/techniques/T1005/
+false_positives:
+  - Personal automations that export notes or save the open Safari tabs.
+summary: "{parent.name} ran: {cmdline}"
+when:
+  kind: exec
+  proc.name: osascript
+  any:
+    - all:
+        - cmdline|re: 'app(lication)? "?Notes\b'
+        - cmdline|re: '\b(body|plaintext|every note|notes of|attachments?)\b'
+        - not:
+            cmdline|re: 'make new note'
+    - all:
+        - cmdline|re: 'app(lication)? "?Safari\b'
+        - cmdline|re: 'do JavaScript|source of|text of (document|tab)|URL of every tab|every tab of'
+    - cmdline|re: 'group\.com\.apple\.notes|NoteStore\.sqlite|Library/Safari/|Cookies\.binarycookies|com\.apple\.Safari/Data'

@@ -1,0 +1,31 @@
+id: downloaded-file-made-executable-and-run
+title: File in Downloads made executable and then run
+description: >
+  chmod added execute permission to something in Downloads or on the Desktop, and the same shell
+  then ran an unsigned program from there within ten minutes. Downloaded binaries arrive without
+  the execute bit; a user being talked through chmod +x and ./run is how many fake installers and
+  "fix" scripts get started.
+severity: medium
+tactic: execution
+techniques: [T1204.002, T1222.002]
+references:
+  - https://attack.mitre.org/techniques/T1222/002/
+false_positives:
+  - Developers running unsigned command line tools they downloaded from release pages.
+summary: "{parent.name} made a downloaded file executable and ran {proc.path}"
+sequence:
+  scope: host
+  within: 10m
+  steps:
+    - when:
+        kind: exec
+        proc.name: chmod
+        args|re: '^([ugoa]*\+[rwxst]*x[rwxst]*|[0-7]?[1357][0-7]{2})$'
+        argpaths|glob: ['/Users/*/Downloads/**', '/Users/*/Desktop/**']
+      capture:
+        shell: parent.key
+    - when:
+        kind: exec
+        proc.unsigned: true
+        proc.path|glob: ['/Users/*/Downloads/**', '/Users/*/Desktop/**']
+        parent.key: $shell
