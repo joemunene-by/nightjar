@@ -1,0 +1,24 @@
+title: Binary Executed From Temporary Directory
+id: b5d0f3a7-6c1e-4f8b-9e24-a3c7b1d6f0e9
+status: test
+description: Detects a program that lives in /tmp or /dev/shm being executed while the working directory is the same temporary folder.
+author: Nightjar test corpus
+date: 2026-12-18
+tags:
+    - attack.execution
+    - attack.t1204.002
+logsource:
+    category: process_creation
+    product: linux
+detection:
+    selection:
+        Image|startswith:
+            - '/tmp/'
+            - '/dev/shm/'
+        CurrentDirectory:
+            - '/tmp'
+            - '/dev/shm'
+    condition: selection
+falsepositives:
+    - Build systems compiling and running tests in /tmp
+level: medium

@@ -1,0 +1,25 @@
+title: Hidden Local Account Created Via Dscl
+id: 2c8e0a4f-7b6d-4e19-93a5-c1f7d2b8e6a0
+status: test
+description: Detects dscl setting IsHidden on a local user record, which hides a newly created backdoor account from the login window.
+author: Nightjar test corpus
+date: 2026-12-18
+tags:
+    - attack.persistence
+    - attack.defense-evasion
+    - attack.t1136.001
+    - attack.t1564.002
+logsource:
+    category: process_creation
+    product: macos
+detection:
+    selection_img:
+        Image|endswith: '/dscl'
+    selection_create:
+        CommandLine|contains: ' -create '
+    selection_hidden:
+        CommandLine|contains: 'IsHidden'
+    condition: all of them
+falsepositives:
+    - MDM enrolment creating a hidden management account
+level: high

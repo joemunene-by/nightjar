@@ -1,0 +1,22 @@
+title: Gatekeeper Disabled Via Spctl
+id: 6a0f4c8e-2b7d-4913-8e5a-d9c1b3f7a2e4
+status: stable
+description: Detects spctl turning off Gatekeeper assessments globally.
+author: Nightjar test corpus
+date: 2026-12-18
+tags:
+    - attack.defense-evasion
+    - attack.t1562.001
+logsource:
+    category: process_creation
+    product: macos
+detection:
+    selection:
+        Image|endswith: '/spctl'
+        CommandLine|contains:
+            - '--master-disable'
+            - '--global-disable'
+    condition: selection
+falsepositives:
+    - Administrators testing unsigned software on lab machines
+level: informational

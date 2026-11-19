@@ -1,0 +1,25 @@
+title: SSH Authorized Keys File Modified
+id: 5b1d8f2a-9e4c-4a36-8d7b-e0f3c6a2b914
+status: test
+description: Detects a process other than ssh tooling writing an authorized_keys file, which grants an attacker key based login.
+author: Nightjar test corpus
+date: 2026-12-18
+tags:
+    - attack.persistence
+    - attack.t1098.004
+logsource:
+    category: file_event
+    product: linux
+detection:
+    selection:
+        TargetFilename|endswith:
+            - '/.ssh/authorized_keys'
+            - '/.ssh/authorized_keys2'
+    filter_main_ssh:
+        Image|endswith:
+            - '/ssh-copy-id'
+            - '/sshd'
+    condition: selection and not filter_main_ssh
+falsepositives:
+    - Configuration management that deploys keys
+level: medium

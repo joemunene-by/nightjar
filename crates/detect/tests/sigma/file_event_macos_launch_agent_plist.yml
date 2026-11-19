@@ -1,0 +1,26 @@
+title: Launch Agent Property List Created
+id: 0a9e5c3d-7f2b-4e81-b6d4-9c1a3e8f7b25
+status: test
+description: Detects a property list being written into a LaunchAgents or LaunchDaemons folder, which launchd starts at login or boot.
+author: Nightjar test corpus
+date: 2026-12-18
+tags:
+    - attack.persistence
+    - attack.t1543.001
+logsource:
+    category: file_event
+    product: macos
+detection:
+    selection:
+        TargetFilename|contains:
+            - '/Library/LaunchAgents/'
+            - '/Library/LaunchDaemons/'
+        TargetFilename|endswith: '.plist'
+    filter_main_installer:
+        Image:
+            - '/usr/sbin/installd'
+            - '/System/Library/PrivateFrameworks/PackageKit.framework/Resources/installd'
+    condition: selection and not filter_main_installer
+falsepositives:
+    - Legitimate application installers
+level: medium

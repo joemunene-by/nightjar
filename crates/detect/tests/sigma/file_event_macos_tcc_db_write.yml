@@ -1,0 +1,21 @@
+title: TCC Database Written Directly
+id: 2e6c0b9d-4a7f-4f15-a3c8-7d9e1b5f2c60
+status: experimental
+description: Detects a write to a TCC.db privacy database by anything other than the tccd daemon, a way to grant privacy permissions without consent.
+author: Nightjar test corpus
+date: 2026-12-18
+tags:
+    - attack.defense-evasion
+    - attack.t1562.001
+logsource:
+    category: file_event
+    product: macos
+detection:
+    selection:
+        TargetFilename|endswith: '/com.apple.TCC/TCC.db'
+    filter_main_tccd:
+        Image|cased: '/System/Library/PrivateFrameworks/TCC.framework/Support/tccd'
+    condition: selection and not filter_main_tccd
+falsepositives:
+    - Backup and migration tools
+level: high

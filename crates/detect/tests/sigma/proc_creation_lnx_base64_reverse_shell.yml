@@ -1,0 +1,19 @@
+title: Base64 Encoded Reverse Shell Fragment
+id: 4e7b1c9a-5d3f-4e20-8a6b-f0c2d9e7b4a1
+status: experimental
+description: Detects command lines that carry a base64 encoded bash reverse shell fragment at any byte alignment.
+author: Nightjar test corpus
+date: 2026-12-18
+tags:
+    - attack.defense-evasion
+    - attack.t1027
+logsource:
+    category: process_creation
+    product: linux
+detection:
+    selection:
+        CommandLine|base64offset|contains: 'bash -i >& /dev/tcp/'
+    condition: selection
+falsepositives:
+    - Unknown
+level: high

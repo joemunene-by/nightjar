@@ -1,0 +1,24 @@
+title: Silent Screen Capture
+id: 9b2c5e7a-3f1d-4c68-a0e4-1d7b6f9c8a53
+status: test
+description: Detects screencapture taking a screenshot with the shutter sound disabled.
+author: Nightjar test corpus
+date: 2026-12-18
+tags:
+    - attack.collection
+    - attack.t1113
+logsource:
+    category: process_creation
+    product: macos
+detection:
+    selection:
+        Image|endswith: '/screencapture'
+        CommandLine|contains:
+            - ' -x'
+            - ' -Cx'
+    filter_main_parent:
+        ParentImage|startswith: '/System/Library/CoreServices/'
+    condition: selection and not filter_main_parent
+falsepositives:
+    - Screenshot utilities that run screencapture quietly
+level: medium

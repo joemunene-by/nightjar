@@ -1,0 +1,20 @@
+title: Mimipenguin Keywords
+id: 7e1b4d9a-0c6f-4a28-b5e3-f8a2d7c1e940
+status: test
+description: Detects keywords associated with the mimipenguin credential dumper.
+author: Nightjar test corpus
+date: 2026-12-18
+tags:
+    - attack.credential-access
+    - attack.t1003.007
+logsource:
+    category: process_creation
+    product: linux
+detection:
+    keywords:
+        - 'mimipenguin'
+        - 'gnome-keyring-daemon'
+    condition: keywords
+falsepositives:
+    - Security research
+level: high

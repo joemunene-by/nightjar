@@ -1,0 +1,21 @@
+title: Renamed Curl Binary
+id: 0f8d3a6e-1c7b-4e52-9d4a-b3e7f2c8a169
+status: test
+description: Detects curl running under another name.
+author: Nightjar test corpus
+date: 2026-12-18
+tags:
+    - attack.defense-evasion
+    - attack.t1036.003
+logsource:
+    category: process_creation
+    product: macos
+detection:
+    selection:
+        OriginalFileName: 'curl'
+    filter_main_name:
+        Image|endswith: '/curl'
+    condition: selection and not filter_main_name
+falsepositives:
+    - Unknown
+level: medium

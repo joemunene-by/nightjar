@@ -1,0 +1,23 @@
+title: PowerShell Core Encoded Command On Linux
+id: f7c3a1e5-0d8b-4c62-b9f4-2e6a8d1c5b90
+status: experimental
+description: Detects pwsh started with an encoded command on Linux, matching every dash style the parameter parser accepts.
+author: Nightjar test corpus
+date: 2026-12-18
+tags:
+    - attack.execution
+    - attack.t1059.001
+logsource:
+    category: process_creation
+    product: linux
+detection:
+    selection_img:
+        Image|endswith: '/pwsh'
+    selection_enc:
+        CommandLine|windash|contains:
+            - ' -enc '
+            - ' -EncodedCommand '
+    condition: all of selection_*
+falsepositives:
+    - Configuration management tools that pass encoded scripts
+level: medium

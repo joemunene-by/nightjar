@@ -1,0 +1,20 @@
+title: Process Re-executes Its Own Parent Image
+id: 4a9c2e7f-8b3d-4f61-a5e0-c7d1b9f3e248
+status: experimental
+description: Detects a process whose image path equals its parent image path when started from a temporary folder.
+author: Nightjar test corpus
+date: 2026-12-18
+tags:
+    - attack.defense-evasion
+    - attack.t1036
+logsource:
+    category: process_creation
+    product: linux
+detection:
+    selection:
+        Image|startswith: '/tmp/'
+        Image|fieldref: ParentImage
+    condition: selection
+falsepositives:
+    - Self updating programs
+level: low

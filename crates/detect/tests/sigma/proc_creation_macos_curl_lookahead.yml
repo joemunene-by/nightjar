@@ -1,0 +1,19 @@
+title: Curl Download Piped To Shell Without TLS
+id: 6b2e0d7c-9a4f-4c13-8e5b-a1d6c3f9b027
+status: experimental
+description: Detects curl fetching a plain http URL whose output is piped straight into a shell.
+author: Nightjar test corpus
+date: 2026-12-18
+tags:
+    - attack.command-and-control
+    - attack.t1105
+logsource:
+    category: process_creation
+    product: macos
+detection:
+    selection:
+        CommandLine|re: 'curl (?!.*https://).*http://.*\| *(ba|z)?sh'
+    condition: selection
+falsepositives:
+    - Install scripts served over http
+level: medium

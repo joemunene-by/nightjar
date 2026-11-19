@@ -1,0 +1,30 @@
+title: Gatekeeper Quarantine Attribute Removed
+id: 7c1e9a52-0d43-4f6b-8e2a-5b9f3c6d1e07
+status: experimental
+description: Detects xattr deleting the com.apple.quarantine attribute or clearing all extended attributes, which stops Gatekeeper from checking a downloaded file.
+references:
+    - https://support.apple.com/guide/security/gatekeeper-and-runtime-protection-sec5599b66df/web
+author: Nightjar test corpus
+date: 2026-12-18
+tags:
+    - attack.defense-evasion
+    - attack.t1553.001
+logsource:
+    category: process_creation
+    product: macos
+detection:
+    selection_img:
+        Image|endswith: '/xattr'
+    selection_delete:
+        CommandLine|contains|all:
+            - ' -d'
+            - 'com.apple.quarantine'
+    selection_clear:
+        CommandLine|contains:
+            - ' -c '
+            - ' -cr '
+            - ' -rc '
+    condition: selection_img and 1 of selection_delete or selection_img and selection_clear
+falsepositives:
+    - Developers clearing quarantine on their own builds
+level: medium

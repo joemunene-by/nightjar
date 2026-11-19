@@ -1,0 +1,25 @@
+title: Keychain Dumped Via Security Tool
+id: 1f0b8d3e-6a27-4c95-b4e1-9d2c7a5f8e30
+status: test
+description: Detects the security command dumping keychain contents, which exposes saved passwords when run with -d.
+references:
+    - https://ss64.com/mac/security.html
+author: Nightjar test corpus
+date: 2026-12-18
+tags:
+    - attack.credential-access
+    - attack.t1555.001
+logsource:
+    category: process_creation
+    product: macos
+detection:
+    selection:
+        Image: '/usr/bin/security'
+        CommandLine|contains:
+            - 'dump-keychain'
+            - 'find-generic-password -wa'
+            - 'find-internet-password -wa'
+    condition: selection
+falsepositives:
+    - Backup tooling that exports keychains
+level: high

@@ -1,0 +1,24 @@
+title: Shell Started As Root From Web Server
+id: 3c7a9e2f-5b1d-4f84-a9e6-d2c8b0f4a173
+status: test
+description: Detects a shell running as root whose parent is a web server process.
+author: Nightjar test corpus
+date: 2026-12-18
+tags:
+    - attack.privilege-escalation
+    - attack.t1068
+logsource:
+    category: process_creation
+    product: linux
+detection:
+    selection:
+        ParentImage|endswith:
+            - '/nginx'
+            - '/apache2'
+            - '/httpd'
+        Image|endswith: '/sh'
+        User: 'root'
+    condition: selection
+falsepositives:
+    - Unlikely
+level: high

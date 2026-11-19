@@ -1,0 +1,22 @@
+title: Certutil Download
+id: 1a5c8e3b-7d2f-4b96-a0c4-e9f3b6d2a851
+status: test
+description: Detects certutil used to download a file.
+author: Nightjar test corpus
+date: 2026-12-18
+tags:
+    - attack.command-and-control
+    - attack.t1105
+logsource:
+    category: process_creation
+    product: windows
+detection:
+    selection:
+        Image|endswith: '\certutil.exe'
+        CommandLine|contains|all:
+            - 'urlcache'
+            - 'http'
+    condition: selection
+falsepositives:
+    - Administrators
+level: high

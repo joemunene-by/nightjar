@@ -1,0 +1,26 @@
+title: Shell History Cleared Or Removed
+id: c3b9e5f1-8d2a-4c76-b0e3-7a1f6d4c9e82
+status: test
+description: Detects commands that clear or delete shell history files to remove traces of an intrusion.
+author: Nightjar test corpus
+date: 2026-12-18
+tags:
+    - attack.defense-evasion
+    - attack.t1070.003
+logsource:
+    category: process_creation
+    product: linux
+detection:
+    selection_clear:
+        CommandLine|contains: 'history -c'
+    selection_rm:
+        Image|endswith: '/rm'
+        CommandLine:
+            - '*.bash_history*'
+            - '*.zsh_history*'
+    selection_truncate:
+        CommandLine|re|i: '(truncate -s ?0|cat /dev/null >) *[^ ]*_history'
+    condition: 1 of selection_*
+falsepositives:
+    - Users cleaning their own history
+level: medium

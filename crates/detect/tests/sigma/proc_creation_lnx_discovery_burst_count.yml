@@ -1,0 +1,24 @@
+title: Burst Of System Discovery Commands
+id: 9d3f7b1e-2c8a-4e65-b0d9-4a6e1c7f3b28
+status: test
+description: Detects many discovery utilities started by one parent in a short time.
+author: Nightjar test corpus
+date: 2026-12-18
+tags:
+    - attack.discovery
+    - attack.t1082
+logsource:
+    category: process_creation
+    product: linux
+detection:
+    selection:
+        Image|endswith:
+            - '/uname'
+            - '/id'
+            - '/hostname'
+            - '/whoami'
+    timeframe: 1m
+    condition: selection | count(Image) by ParentImage > 3
+falsepositives:
+    - Login scripts
+level: low

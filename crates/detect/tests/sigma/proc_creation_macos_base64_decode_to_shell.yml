@@ -1,0 +1,25 @@
+title: Base64 Decoded Payload Piped To Interpreter
+id: 0e6f2a8c-4d1b-4a97-8c53-b7e9d0f1a2c6
+status: test
+description: Detects a shell command that decodes base64 and pipes the output into a shell or script interpreter.
+author: Nightjar test corpus
+date: 2026-12-18
+tags:
+    - attack.defense-evasion
+    - attack.t1140
+    - attack.t1059.004
+logsource:
+    category: process_creation
+    product: macos
+detection:
+    selection_shell:
+        Image|endswith:
+            - '/sh'
+            - '/bash'
+            - '/zsh'
+    selection_decode:
+        CommandLine|re: 'base64 +(-d|-D|--decode)[^|]*\| *(ba|z)?sh\b'
+    condition: all of selection_*
+falsepositives:
+    - Rare
+level: high

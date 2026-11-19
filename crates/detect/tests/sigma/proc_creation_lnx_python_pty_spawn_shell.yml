@@ -1,0 +1,25 @@
+title: Shell Spawned From Python Pty Upgrade
+id: d2a6e8c0-3b9f-4d71-a5e8-6c4b0f2d9a37
+status: test
+description: Detects a shell whose parent is a Python one liner calling pty.spawn, used to upgrade a raw reverse shell to an interactive terminal.
+author: Nightjar test corpus
+date: 2026-12-18
+tags:
+    - attack.execution
+    - attack.t1059.006
+logsource:
+    category: process_creation
+    product: linux
+detection:
+    selection:
+        ParentImage|re: '/python[0-9.]*$'
+        ParentCommandLine|contains|all:
+            - 'import pty'
+            - 'pty.spawn'
+        Image|endswith:
+            - '/sh'
+            - '/bash'
+    condition: selection
+falsepositives:
+    - Developers using pty.spawn in test harnesses
+level: high
