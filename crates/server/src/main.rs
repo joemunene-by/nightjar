@@ -17,6 +17,9 @@ struct Cli {
     db: PathBuf,
     #[arg(long, default_value = "rules")]
     rules: PathBuf,
+    /// Built web console (console/dist) served at /; skipped when the folder is missing.
+    #[arg(long, default_value = "console/dist")]
+    console: PathBuf,
 }
 
 #[tokio::main]
@@ -39,7 +42,7 @@ async fn main() -> Result<()> {
         agent_token,
         admin_token,
     });
-    let app = api::router(state).layer(tower_http::trace::TraceLayer::new_for_http());
+    let app = with_console(api::router(state), &cli.console).layer(tower_http::trace::TraceLayer::new_for_http());
     let listener = tokio::net::TcpListener::bind(cli.listen).await?;
     tracing::info!(addr = %cli.listen, db = %cli.db.display(), "listening");
     axum::serve(listener, app)
@@ -48,4 +51,22 @@ async fn main() -> Result<()> {
         })
         .await?;
     Ok(())
+}
+
+/// Unknown /api paths stay JSON 404s; every other path falls back to the console's index.html
+/// so client-side routes survive a reload.
+fn with_console(api: axum::Router, dir: &std::path::Path) -> axum::Router {
+    use axum::http::StatusCode;
+    use tower_http::services::{ServeDir, ServeFile};
+
+    let api = api.route(
+        "/api/{*rest}",
+        axum::routing::any(|| async { (StatusCode::NOT_FOUND, axum::Json(serde_json::json!({ "error": "not found" }))) }),
+    );
+    if !dir.join("index.html").is_file() {
+        tracing::info!(dir = %dir.display(), "console not built; serving the API only");
+        return api;
+    }
+    tracing::info!(dir = %dir.display(), "serving web console");
+    api.fallback_service(ServeDir::new(dir).fallback(ServeFile::new(dir.join("index.html"))))
 }
