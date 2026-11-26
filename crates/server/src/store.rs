@@ -160,9 +160,14 @@ pub struct Ingested {
 }
 
 impl Store {
+    pub fn db(&self) -> &Connection {
+        &self.db
+    }
+
     pub fn open(path: &Path) -> Result<Self> {
         let db = Connection::open(path)?;
         db.execute_batch(SCHEMA)?;
+        db.execute_batch(crate::incidents::SCHEMA)?;
         Ok(Self { db })
     }
 
@@ -170,6 +175,7 @@ impl Store {
     pub fn memory() -> Result<Self> {
         let db = Connection::open_in_memory()?;
         db.execute_batch(SCHEMA)?;
+        db.execute_batch(crate::incidents::SCHEMA)?;
         Ok(Self { db })
     }
 

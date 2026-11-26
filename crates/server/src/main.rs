@@ -1,4 +1,6 @@
 mod api;
+mod hunt;
+mod incidents;
 mod store;
 
 use std::net::SocketAddr;
@@ -36,9 +38,14 @@ async fn main() -> Result<()> {
 
     let engine = nightjar_detect::Engine::load_dir(&cli.rules)?;
     tracing::info!(rules = engine.rules().len(), "detection rules loaded");
+    let store = store::Store::open(&cli.db)?;
+    let window = chrono::Duration::minutes(incidents::Correlator::DEFAULT_WINDOW_MINUTES);
+    let correlator = incidents::Correlator::resume(store.db(), &store, chrono::Utc::now(), window)?;
     let state = Arc::new(api::AppState {
-        store: Mutex::new(store::Store::open(&cli.db)?),
+        store: Mutex::new(store),
         engine: Mutex::new(engine),
+        correlator: Mutex::new(correlator),
+        db_path: cli.db.clone(),
         agent_token,
         admin_token,
     });

@@ -14,6 +14,8 @@ use crate::store::{ResultOutcome, Store, StoreLineage};
 pub struct AppState {
     pub store: Mutex<Store>,
     pub engine: Mutex<nightjar_detect::Engine>,
+    pub correlator: Mutex<crate::incidents::Correlator>,
+    pub db_path: std::path::PathBuf,
     pub agent_token: String,
     pub admin_token: String,
 }
@@ -30,6 +32,10 @@ pub fn router(state: Arc<AppState>) -> Router {
         .route("/api/v1/rules", get(rules))
         .route("/api/v1/hosts/{host}/actions", get(list_actions).post(request_action))
         .route("/api/v1/actions/{id}/result", post(action_result))
+        .route("/api/v1/hunt", post(hunt))
+        .route("/api/v1/search", get(search))
+        .route("/api/v1/incidents", get(incidents))
+        .route("/api/v1/incidents/{id}", get(incident_detail))
         .layer(RequestDecompressionLayer::new())
         .with_state(state)
 }
@@ -94,13 +100,18 @@ async fn ingest(State(s): State<Arc<AppState>>, headers: HeaderMap, Json(batch):
     let mut store = s.store.lock().unwrap();
     let res = store.ingest(&batch)?;
     let mut engine = s.engine.lock().unwrap();
+    let mut correlator = s.correlator.lock().unwrap();
     let mut raised = 0;
     for (id, ev) in &res.accepted {
         for a in engine.evaluate(ev, *id, &StoreLineage(&store)) {
             tracing::warn!(host = %a.host, rule = %a.rule, severity = ?a.severity, "{}", a.summary);
-            store.insert_alert(&a)?;
+            let alert_id = store.insert_alert(&a)?;
+            correlator.add_alert(crate::incidents::AlertRef::new(alert_id, &a), &*store);
             raised += 1;
         }
+    }
+    if raised > 0 {
+        correlator.save(store.db())?;
     }
     let actions = store.take_pending_actions(&batch.host)?;
     for a in &actions {
@@ -353,6 +364,8 @@ mod action_tests {
         router(Arc::new(AppState {
             store: Mutex::new(Store::memory().unwrap()),
             engine: Mutex::new(nightjar_detect::Engine::new(vec![])),
+            correlator: Mutex::new(crate::incidents::Correlator::new(chrono::Duration::minutes(30))),
+            db_path: "/nonexistent/nightjar.db".into(),
             agent_token: AGENT.into(),
             admin_token: ADMIN.into(),
         }))
@@ -484,4 +497,89 @@ mod action_tests {
         assert_eq!(list[1]["ok"], false);
         assert_eq!(list[1]["result"], "pfctl failed");
     }
+}
+
+#[derive(Deserialize)]
+struct HuntRequest {
+    rule: String,
+    hosts: Option<Vec<String>>,
+    from: chrono::DateTime<chrono::Utc>,
+    to: chrono::DateTime<chrono::Utc>,
+    limit: Option<usize>,
+}
+
+async fn hunt(State(s): State<Arc<AppState>>, headers: HeaderMap, Json(req): Json<HuntRequest>) -> ApiResult<crate::hunt::HuntResult> {
+    require(&headers, &s.admin_token)?;
+    if req.rule.len() > 64 * 1024 {
+        return Err(ApiError::BadRequest("rule is larger than 64 KiB".into()));
+    }
+    if req.hosts.as_ref().is_some_and(|h| h.is_empty() || h.len() > 1000 || !h.iter().all(|x| valid_host(x))) {
+        return Err(ApiError::BadRequest("hosts must list 1 to 1000 valid host names".into()));
+    }
+    let limit = req.limit.unwrap_or(200).clamp(1, 5000);
+    read_only(&s, move |db| crate::hunt::retro_hunt(db, &req.rule, req.hosts.as_deref(), req.from, req.to, limit)).await
+}
+
+#[derive(Deserialize)]
+struct SearchQuery {
+    q: String,
+    limit: Option<usize>,
+}
+
+async fn search(
+    State(s): State<Arc<AppState>>,
+    headers: HeaderMap,
+    Query(q): Query<SearchQuery>,
+) -> ApiResult<crate::hunt::IocResult> {
+    require(&headers, &s.admin_token)?;
+    let limit = q.limit.unwrap_or(100).clamp(1, 1000);
+    read_only(&s, move |db| crate::hunt::ioc_search(db, &q.q, limit)).await
+}
+
+/// Hunts run on their own read-only connection off the async runtime, so a long replay never
+/// holds the store lock that ingest needs; WAL lets both proceed.
+async fn read_only<T: Send + 'static>(
+    s: &AppState,
+    f: impl FnOnce(&rusqlite::Connection) -> anyhow::Result<T> + Send + 'static,
+) -> ApiResult<T> {
+    let path = s.db_path.clone();
+    let res = tokio::task::spawn_blocking(move || {
+        let db = rusqlite::Connection::open_with_flags(&path, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)?;
+        f(&db)
+    })
+    .await
+    .map_err(|e| ApiError::Internal(e.into()))?;
+    match res {
+        Ok(v) => Ok(Json(v)),
+        Err(e) => match e.downcast_ref::<crate::hunt::BadInput>() {
+            Some(b) => Err(ApiError::BadRequest(b.0.clone())),
+            None => Err(ApiError::Internal(e)),
+        },
+    }
+}
+
+#[derive(Deserialize)]
+struct IncidentQuery {
+    host: Option<String>,
+    min_score: Option<u32>,
+    limit: Option<usize>,
+}
+
+async fn incidents(
+    State(s): State<Arc<AppState>>,
+    headers: HeaderMap,
+    Query(q): Query<IncidentQuery>,
+) -> ApiResult<Vec<crate::incidents::IncidentRow>> {
+    require(&headers, &s.admin_token)?;
+    let limit = q.limit.unwrap_or(100).min(1000);
+    Ok(Json(crate::incidents::list(s.store.lock().unwrap().db(), q.host.as_deref(), q.min_score, limit)?))
+}
+
+async fn incident_detail(
+    State(s): State<Arc<AppState>>,
+    headers: HeaderMap,
+    Path(id): Path<i64>,
+) -> ApiResult<crate::incidents::IncidentDetail> {
+    require(&headers, &s.admin_token)?;
+    crate::incidents::detail(s.store.lock().unwrap().db(), id)?.map(Json).ok_or(ApiError::NotFound)
 }
