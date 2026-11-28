@@ -55,7 +55,8 @@ PY
 
 step edr-sensor-tampering "kills a compiled decoy named nightjar-agent"
 printf '#include <unistd.h>\nint main(void){sleep(30);return 0;}\n' > "$W/d.c"
-cc -o "$W/nightjar-agent" "$W/d.c" && { "$W/nightjar-agent" & D=$!; sleep 0.5; kill -TERM $D; wait $D 2>/dev/null; }
+mkdir -p "$W/target/debug"
+cc -o "$W/target/debug/nightjar-agent" "$W/d.c" && { "$W/target/debug/nightjar-agent" & D=$!; sleep 0.5; kill -TERM $D; wait $D 2>/dev/null; }
 
 rm -rf "$W"
 echo done

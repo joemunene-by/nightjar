@@ -12,6 +12,7 @@ summary: "{actor.path} is renaming files quickly, latest {path}"
 threshold:
   when:
     kind: file_rename
+    actor.platform: false
     not:
       path|glob: ['/private/var/folders/**', '/Users/*/Library/Caches/**', '**/.git/**', '**/node_modules/**', '**/target/**']
   by: actor.key

@@ -24,5 +24,7 @@ sequence:
         kind: exec
         any:
           - path: $file
-          - argpaths: $file
           - script: $file
+          - all:
+              - proc.name: [sh, bash, zsh, dash, ksh, python, python3, perl, ruby, node, osascript, php, open]
+              - argpaths: $file

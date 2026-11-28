@@ -134,6 +134,7 @@ impl Ctx<'_> {
             ("argpaths", Body::Exec { args, cwd, .. }) => {
                 args.iter().skip(1).filter_map(|a| resolve(a, cwd.as_deref())).map(Val::S).collect()
             }
+            ("argv0", Body::Exec { args, .. }) => args.first().map(|a| s(basename(a))).unwrap_or_default(),
             ("argc", Body::Exec { args, .. }) => vec![Val::N(args.len() as i64)],
             ("cwd", Body::Exec { cwd, .. }) => o(cwd),
             ("script", Body::Exec { script, .. }) => o(script),

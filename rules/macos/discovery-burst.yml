@@ -8,12 +8,12 @@ tactic: discovery
 techniques: [T1082, T1033, T1016]
 false_positives:
   - Inventory and support scripts (MDM agents run these on a schedule; check the parent's signer).
-summary: "{parent.path} ran {proc.name} and other discovery tools"
+summary: "{parent.path} ran {argv0} and other discovery tools"
 threshold:
   when:
     kind: exec
-    proc.name: [whoami, id, uname, sw_vers, system_profiler, ifconfig, networksetup, dscl, csrutil, arp, netstat, scutil, ioreg, sysctl, hostname, groups, dscacheutil, last, who, ps, lsof, kextstat, spctl, fdesetup]
+    argv0: [whoami, id, uname, sw_vers, system_profiler, ifconfig, networksetup, dscl, csrutil, arp, netstat, scutil, ioreg, sysctl, hostname, groups, dscacheutil, last, who, ps, lsof, kextstat, spctl, fdesetup]
   by: parent.key
-  distinct: proc.name
+  distinct: argv0
   count: 6
   within: 60s

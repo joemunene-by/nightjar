@@ -252,3 +252,38 @@ fn sh_handing_off_to_bash_is_one_alert() {
     f.send(&sh, Body::Exec { target: bash, args: cmd.iter().map(|s| s.to_string()).collect(), cwd: None, script: None });
     assert_eq!(f.ids(), vec!["decoded-payload-to-interpreter"]);
 }
+
+#[test]
+fn discovery_counts_invoked_names_not_hardlinked_binaries() {
+    let mut f = Feed::new();
+    let sh = shell();
+    for (path, argv0) in [
+        ("/usr/bin/whoami", "whoami"),
+        ("/usr/bin/whoami", "id"),
+        ("/usr/bin/uname", "uname"),
+        ("/usr/bin/sw_vers", "sw_vers"),
+        ("/sbin/ifconfig", "ifconfig"),
+    ] {
+        f.run(&sh, path, &[argv0]);
+    }
+    assert!(f.alerts.is_empty(), "five distinct tools are below the threshold");
+    f.run(&sh, "/usr/bin/csrutil", &["csrutil", "status"]);
+    assert_eq!(f.ids(), vec!["host-discovery-burst"], "id runs as /usr/bin/whoami on macOS but is its own tool");
+}
+
+#[test]
+fn spotlight_renaming_in_bulk_is_not_ransomware() {
+    let mut f = Feed::new();
+    let (mds, _) = f.run(&shell(), "/System/Library/Frameworks/CoreServices.framework/Support/mds_stores", &["mds_stores"]);
+    for i in 0..80 {
+        f.t -= 1;
+        f.send(
+            &mds,
+            Body::FileRename {
+                from: format!("/System/Volumes/Data/.Spotlight-V100/s{i}"),
+                to: format!("/System/Volumes/Data/.Spotlight-V100/s{i}.tmp"),
+            },
+        );
+    }
+    assert!(f.alerts.is_empty(), "{:?}", f.ids());
+}
