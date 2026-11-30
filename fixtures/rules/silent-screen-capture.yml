@@ -1,0 +1,14 @@
+should_fire:
+  - name: silent capture into /tmp
+    events:
+      - exec: screencapture -x /tmp/s.png
+  - name: silent capture with cursor into a hidden folder
+    events:
+      - exec: screencapture -xC /Users/Shared/.s/1.jpg
+should_not_fire:
+  - name: interactive capture
+    events:
+      - exec: screencapture -i /Users/alice/Desktop/shot.png
+  - name: timed capture with sound
+    events:
+      - exec: screencapture -T 5 shot.png

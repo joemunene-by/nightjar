@@ -1,0 +1,15 @@
+should_fire:
+  - name: unsigned injector creates a thread in Slack
+    events:
+      - exec: {path: /private/tmp/inj, args: [./inj], sign: unsigned}
+      - remote_thread: {target: /Applications/Slack.app/Contents/MacOS/Slack}
+should_not_fire:
+  - name: debugserver attaching for lldb
+    procs:
+      debugserver: {path: /Library/Developer/CommandLineTools/Library/PrivateFrameworks/LLDB.framework/Resources/debugserver, sign: apple, id: com.apple.debugserver}
+    events:
+      - remote_thread: {target: /Users/alice/src/app/target/debug/app, by: debugserver}
+  - name: injector only reads the task port
+    events:
+      - exec: {path: /private/tmp/inj, args: [./inj], sign: unsigned}
+      - access: {target: /Applications/Slack.app/Contents/MacOS/Slack}

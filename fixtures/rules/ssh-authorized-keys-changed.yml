@@ -1,0 +1,14 @@
+should_fire:
+  - name: key appended for the user
+    events:
+      - write: {path: /Users/alice/.ssh/authorized_keys, by: shell}
+  - name: root key file created
+    events:
+      - create: {path: /var/root/.ssh/authorized_keys, by: shell}
+should_not_fire:
+  - name: known_hosts updated by ssh
+    events:
+      - write: {path: /Users/alice/.ssh/known_hosts, by: shell}
+  - name: backup copy of authorized_keys
+    events:
+      - write: {path: /Users/alice/.ssh/authorized_keys.bak, by: shell}

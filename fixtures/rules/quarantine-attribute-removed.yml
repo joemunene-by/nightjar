@@ -1,0 +1,14 @@
+should_fire:
+  - name: quarantine deleted from a downloaded app
+    events:
+      - exec: xattr -d com.apple.quarantine /Users/alice/Downloads/Installer.app
+  - name: all attributes cleared recursively
+    events:
+      - exec: xattr -cr /Applications/Cracked.app
+should_not_fire:
+  - name: listing attributes
+    events:
+      - exec: xattr -l /Users/alice/Downloads/file.dmg
+  - name: deleting a different attribute
+    events:
+      - exec: xattr -d com.apple.metadata:kMDItemWhereFroms /Users/alice/Downloads/file.dmg

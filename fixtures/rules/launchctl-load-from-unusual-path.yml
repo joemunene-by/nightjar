@@ -1,0 +1,20 @@
+should_fire:
+  - name: plist loaded from /tmp
+    events:
+      - exec: launchctl load -w /tmp/com.apple.updates.plist
+  - name: bootstrap from Downloads
+    events:
+      - exec: launchctl bootstrap gui/501 /Users/alice/Downloads/com.helper.plist
+  - name: relative plist in a hidden folder
+    events:
+      - exec: {cmd: launchctl load ./com.svc.plist, cwd: /Users/alice/.local/share/svc}
+should_not_fire:
+  - name: user launch agent loaded from LaunchAgents
+    events:
+      - exec: launchctl load -w /Users/alice/Library/LaunchAgents/com.example.sync.plist
+  - name: bootstrap from LaunchAgents while sitting in /tmp
+    events:
+      - exec: {cmd: launchctl bootstrap gui/501 /Users/alice/Library/LaunchAgents/com.example.plist, cwd: /tmp}
+  - name: unload from /tmp
+    events:
+      - exec: launchctl unload /tmp/com.apple.updates.plist

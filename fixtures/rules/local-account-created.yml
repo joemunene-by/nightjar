@@ -1,0 +1,17 @@
+should_fire:
+  - name: dscl creates a user record
+    events:
+      - exec: dscl . -create /Users/support
+  - name: sysadminctl adds an admin
+    events:
+      - exec: sysadminctl -addUser helper -password x -admin
+should_not_fire:
+  - name: reading a user record
+    events:
+      - exec: dscl . -read /Users/alice
+  - name: creating a group, not a user
+    events:
+      - exec: dscl . -create /Groups/devs
+  - name: checking secure token status
+    events:
+      - exec: sysadminctl -secureTokenStatus alice

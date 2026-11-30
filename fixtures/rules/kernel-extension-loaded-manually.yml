@@ -1,0 +1,14 @@
+should_fire:
+  - name: kextload from /tmp
+    events:
+      - exec: kextload /tmp/Foo.kext
+  - name: kmutil load
+    events:
+      - exec: kmutil load -p /Library/Extensions/Bar.kext
+should_not_fire:
+  - name: listing loaded kexts
+    events:
+      - exec: kextstat
+  - name: kmutil showloaded
+    events:
+      - exec: kmutil showloaded

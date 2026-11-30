@@ -1,0 +1,31 @@
+should_fire:
+  - name: ps then grep for LuLu from one shell
+    alerts: 1
+    events:
+      - exec: ps aux
+      - exec: grep -i -E 'lulu|littlesnitch'
+  - name: grep starts before ps in a script pipe
+    procs:
+      sh: {cmd: sh -c 'ps -ax | grep -i falcond', parent: shell}
+    events:
+      - exec: {cmd: grep -i falcond, by: sh}
+      - exec: {cmd: ps -ax, by: sh}
+should_not_fire:
+  - name: ps then grep for a browser
+    events:
+      - exec: ps aux
+      - exec: grep -i chrome
+  - name: grep for a security tool without ps
+    events:
+      - exec: grep -ri lulu /Users/alice/notes
+  - name: ps and grep under different parents
+    procs:
+      shell2: {path: /bin/zsh, parent: terminal}
+    events:
+      - exec: ps aux
+      - exec: {cmd: grep -i littlesnitch, by: shell2}
+  - name: grep long after ps
+    events:
+      - exec: ps aux
+      - wait: 30s
+      - exec: grep -i littlesnitch

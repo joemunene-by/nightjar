@@ -1,0 +1,14 @@
+should_fire:
+  - name: unsigned tool takes loginwindow's task port
+    events:
+      - exec: {path: /private/tmp/dumper, args: [./dumper], sign: unsigned}
+      - access: {target: /System/Library/CoreServices/loginwindow.app/Contents/MacOS/loginwindow, access: task_for_pid}
+should_not_fire:
+  - name: Apple signed lldb takes the task port
+    events:
+      - exec: {path: /Applications/Xcode.app/Contents/Developer/usr/bin/lldb, args: [lldb, -p, '812'], sign: apple}
+      - access: {target: /Users/alice/src/app/target/debug/app, access: task_for_pid}
+  - name: unsigned tool asks only for the name port
+    events:
+      - exec: {path: /private/tmp/dumper, args: [./dumper], sign: unsigned}
+      - access: {target: /Applications/Slack.app/Contents/MacOS/Slack, access: task_name_for_pid}

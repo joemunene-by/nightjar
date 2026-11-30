@@ -1,0 +1,26 @@
+should_fire:
+  - name: Gatekeeper turned off
+    events:
+      - exec: spctl --master-disable
+  - name: quarantine turned off for downloads
+    events:
+      - exec: defaults write com.apple.LaunchServices LSQuarantine -bool NO
+  - name: application firewall off
+    events:
+      - exec: /usr/libexec/ApplicationFirewall/socketfilterfw --setglobalstate off
+  - name: XProtect scanner unloaded
+    events:
+      - exec: launchctl unload -w /Library/Apple/System/Library/LaunchDaemons/com.apple.XProtect.daemon.scan.plist
+should_not_fire:
+  - name: Gatekeeper status check
+    events:
+      - exec: spctl --status
+  - name: firewall turned on
+    events:
+      - exec: /usr/libexec/ApplicationFirewall/socketfilterfw --setglobalstate on
+  - name: reading the quarantine setting
+    events:
+      - exec: defaults read com.apple.LaunchServices LSQuarantine
+  - name: unloading a third party agent
+    events:
+      - exec: launchctl unload /Users/alice/Library/LaunchAgents/com.example.sync.plist

@@ -1,0 +1,24 @@
+should_fire:
+  - name: dot file created directly in /Users/Shared
+    summary: created hidden /Users/Shared/.agent
+    events:
+      - exec: {path: /private/tmp/drop, args: [./drop], sign: unsigned}
+      - create: /Users/Shared/.agent
+  - name: file renamed into a hidden folder
+    events:
+      - exec: {path: /private/tmp/drop, args: [./drop], sign: unsigned}
+      - rename: {from: /Users/Shared/tmp123, to: /Users/Shared/.cache/run}
+should_not_fire:
+  - name: Finder writes .DS_Store
+    procs:
+      finder: {path: /System/Library/CoreServices/Finder.app/Contents/MacOS/Finder}
+    events:
+      - create: {path: /Users/Shared/.DS_Store, by: finder}
+  - name: visible installer log in /Users/Shared
+    events:
+      - exec: {path: /Applications/Installer Helper.app/Contents/MacOS/helper, args: [helper]}
+      - create: /Users/Shared/Adobe/Installer.log
+  - name: hidden file in the user's own home
+    events:
+      - exec: git init
+      - create: /Users/alice/src/app/.gitignore

@@ -1,0 +1,20 @@
+should_fire:
+  - name: Time Machine disabled
+    events:
+      - exec: {cmd: tmutil disable, uid: 0}
+  - name: local snapshots deleted
+    events:
+      - exec: tmutil deletelocalsnapshots /
+  - name: APFS snapshot deleted with diskutil
+    events:
+      - exec: diskutil apfs deleteSnapshot disk3s1 -uuid 1F2E3D4C-0000-0000-0000-000000000000
+should_not_fire:
+  - name: listing snapshots
+    events:
+      - exec: tmutil listlocalsnapshots /
+  - name: starting a backup
+    events:
+      - exec: tmutil startbackup
+  - name: listing APFS snapshots
+    events:
+      - exec: diskutil apfs listSnapshots disk3s1

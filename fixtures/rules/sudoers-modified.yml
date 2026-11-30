@@ -1,0 +1,18 @@
+should_fire:
+  - name: NOPASSWD drop-in written
+    events:
+      - exec: {cmd: tee /etc/sudoers.d/zz-nopasswd, uid: 0}
+      - write: /private/etc/sudoers.d/zz-nopasswd
+  - name: main sudoers replaced
+    events:
+      - exec: {cmd: cp /tmp/s /etc/sudoers, uid: 0}
+      - create: /private/etc/sudoers
+should_not_fire:
+  - name: hosts file edited
+    events:
+      - exec: {cmd: tee -a /etc/hosts, uid: 0}
+      - write: /private/etc/hosts
+  - name: sudo lecture file
+    events:
+      - exec: {cmd: tee /etc/sudo_lecture, uid: 0}
+      - write: /private/etc/sudo_lecture

@@ -1,0 +1,14 @@
+should_fire:
+  - name: zip of Documents into a hidden tmp archive
+    events:
+      - exec: zip -qr /tmp/.d.zip /Users/alice/Documents
+  - name: ditto of the Chrome profile into /Users/Shared
+    events:
+      - exec: ditto -c -k --sequesterRsrc "/Users/alice/Library/Application Support/Google/Chrome" /Users/Shared/c.zip
+should_not_fire:
+  - name: zipping a project from Documents onto the Desktop
+    events:
+      - exec: zip -r /Users/alice/Desktop/project.zip /Users/alice/Documents/project
+  - name: tarring build output into /tmp
+    events:
+      - exec: tar czf /tmp/build.tgz target/release

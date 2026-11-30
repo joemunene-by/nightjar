@@ -1,0 +1,20 @@
+should_fire:
+  - name: every note body read
+    events:
+      - exec: osascript -e 'tell application "Notes" to get body of every note'
+  - name: Safari runs JavaScript in the current tab
+    events:
+      - exec: osascript -e 'tell application "Safari" to do JavaScript "document.cookie" in current tab of front window'
+  - name: Finder copies the Notes database
+    events:
+      - exec: osascript -e 'tell application "Finder" to duplicate file (POSIX file "/Users/alice/Library/Group Containers/group.com.apple.notes/NoteStore.sqlite") to folder (POSIX file "/tmp/x")'
+should_not_fire:
+  - name: creating a note
+    events:
+      - exec: osascript -e 'tell application "Notes" to make new note with properties {body:"todo"}'
+  - name: URL of the current tab
+    events:
+      - exec: osascript -e 'tell application "Safari" to get URL of current tab of front window'
+  - name: bringing Safari to the front
+    events:
+      - exec: osascript -e 'tell application "Safari" to activate'

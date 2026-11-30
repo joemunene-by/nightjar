@@ -1,0 +1,17 @@
+should_fire:
+  - name: env injects a dylib into Slack
+    events:
+      - exec: env DYLD_INSERT_LIBRARIES=/Users/Shared/.l/libhook.dylib /Applications/Slack.app/Contents/MacOS/Slack
+  - name: launchctl setenv for every new GUI process
+    events:
+      - exec: launchctl setenv DYLD_INSERT_LIBRARIES /tmp/inject.dylib
+should_not_fire:
+  - name: libgmalloc while debugging
+    events:
+      - exec: env DYLD_INSERT_LIBRARIES=/usr/lib/libgmalloc.dylib ./mytest
+  - name: grepping source for the variable
+    events:
+      - exec: grep -rn DYLD_INSERT_LIBRARIES= /Users/alice/src
+  - name: DYLD_LIBRARY_PATH only
+    events:
+      - exec: env DYLD_LIBRARY_PATH=/opt/lib ./app

@@ -1,0 +1,14 @@
+should_fire:
+  - name: launch agent pointing into a hidden /Users/Shared folder
+    events:
+      - persistence: {mechanism: launch_agent, item: /Users/alice/Library/LaunchAgents/com.apple.update.plist, program: /Users/Shared/.updater/agent, by: shell}
+  - name: login item running from /private/tmp
+    events:
+      - persistence: {mechanism: login_item, item: /private/tmp/x/run, program: /private/tmp/x/run, by: shell}
+should_not_fire:
+  - name: Docker helper registered from /Applications
+    events:
+      - persistence: {mechanism: launch_daemon, item: /Library/LaunchDaemons/com.docker.vmnetd.plist, program: /Applications/Docker.app/Contents/Library/LaunchServices/com.docker.vmnetd, by: shell}
+  - name: background item with no program recorded
+    events:
+      - persistence: {mechanism: login_item, item: /Applications/Rectangle.app, by: shell}

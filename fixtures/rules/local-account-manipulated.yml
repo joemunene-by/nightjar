@@ -1,0 +1,27 @@
+should_fire:
+  - name: dscl resets a password
+    summary: ran dscl to change a local account
+    events:
+      - exec: dscl . -passwd /Users/bob NewPass123
+  - name: user appended to admin
+    events:
+      - exec: dscl . -append /Groups/admin GroupMembership support
+  - name: dseditgroup adds a user to admin
+    events:
+      - exec: dseditgroup -o edit -a support -t user admin
+  - name: sysadminctl resets a password
+    events:
+      - exec: sysadminctl -resetPasswordFor bob -newPassword x
+should_not_fire:
+  - name: reading admin membership
+    events:
+      - exec: dscl . -read /Groups/admin GroupMembership
+  - name: membership check
+    events:
+      - exec: dseditgroup -o checkmember -m alice admin
+  - name: removing a user from admin
+    events:
+      - exec: dseditgroup -o edit -d bob -t user admin
+  - name: adding a user to staff
+    events:
+      - exec: dscl . -append /Groups/staff GroupMembership bob

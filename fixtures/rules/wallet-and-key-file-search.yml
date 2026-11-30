@@ -1,0 +1,23 @@
+should_fire:
+  - name: find for wallet.dat in home
+    events:
+      - exec: find /Users/alice -name wallet.dat
+  - name: Spotlight query for password databases
+    events:
+      - exec: mdfind "kMDItemDisplayName == '*.kdbx'"
+  - name: whole disk sweep for private keys
+    events:
+      - exec: find / -name id_rsa -o -name "*.pem"
+  - name: MetaMask extension folder by id
+    events:
+      - exec: find /Users/alice/Library -type d -name nkbihfbeogaeaoehlefnkodbefgpgknn
+should_not_fire:
+  - name: pem search inside a project
+    events:
+      - exec: {cmd: find . -name "*.pem", cwd: /Users/alice/src/app}
+  - name: Spotlight search limited to one folder
+    events:
+      - exec: mdfind -onlyin /Users/alice/Projects id_ed25519
+  - name: ordinary source search from home
+    events:
+      - exec: find /Users/alice/src -name "*.rs"

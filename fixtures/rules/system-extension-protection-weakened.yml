@@ -1,0 +1,14 @@
+should_fire:
+  - name: developer mode on
+    events:
+      - exec: systemextensionsctl developer on
+  - name: EDR extension uninstalled
+    events:
+      - exec: systemextensionsctl uninstall ABCDE12345 com.vendor.edr.extension
+should_not_fire:
+  - name: listing extensions
+    events:
+      - exec: systemextensionsctl list
+  - name: developer mode off
+    events:
+      - exec: systemextensionsctl developer off

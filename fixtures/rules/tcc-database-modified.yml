@@ -1,0 +1,15 @@
+should_fire:
+  - name: sqlite3 edits the user TCC database
+    events:
+      - exec: sqlite3 "/Users/alice/Library/Application Support/com.apple.TCC/TCC.db" "insert into access values ('kTCCServiceScreenCapture','com.x',0,2,4,1,null,null,0,'UNUSED',null,0,1)"
+      - write: /Users/alice/Library/Application Support/com.apple.TCC/TCC.db
+should_not_fire:
+  - name: tccd updates its own database
+    procs:
+      tccd: {path: /System/Library/PrivateFrameworks/TCC.framework/Support/tccd, sign: apple, id: com.apple.tccd}
+    events:
+      - write: {path: /Library/Application Support/com.apple.TCC/TCC.db, by: tccd}
+  - name: an app writes a file that only looks similar
+    events:
+      - exec: {path: /Applications/Backup.app/Contents/MacOS/Backup, args: [Backup]}
+      - write: /Users/alice/Backups/TCC.db.bak

@@ -1,0 +1,34 @@
+should_fire:
+  - name: forty renames in one instant
+    alerts: 1
+    tick: 0s
+    events:
+      - exec: {path: /Users/Shared/.locker, args: [locker], sign: unsigned}
+      - repeat:
+          times: 40
+          events:
+            - rename: {from: '/Users/alice/Documents/f{i}.docx', to: '/Users/alice/Documents/f{i}.docx.locked'}
+should_not_fire:
+  - name: thirty nine renames
+    tick: 0s
+    events:
+      - exec: {path: /Users/Shared/.locker, args: [locker], sign: unsigned}
+      - repeat:
+          times: 39
+          events:
+            - rename: {from: '/Users/alice/Documents/f{i}.docx', to: '/Users/alice/Documents/f{i}.docx.locked'}
+  - name: sixty renames inside node_modules
+    tick: 0s
+    events:
+      - exec: npm install
+      - repeat:
+          times: 60
+          events:
+            - rename: {from: '/Users/alice/src/app/node_modules/.staging/p{i}', to: '/Users/alice/src/app/node_modules/p{i}'}
+  - name: forty renames over forty seconds
+    events:
+      - exec: {path: /Applications/Photos Tool.app/Contents/MacOS/Photos Tool, args: [Photos Tool]}
+      - repeat:
+          times: 40
+          events:
+            - rename: {from: '/Users/alice/Pictures/IMG_{i}.jpg', to: '/Users/alice/Pictures/2026-12-01 {i}.jpg'}

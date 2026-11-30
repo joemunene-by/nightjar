@@ -1,0 +1,19 @@
+should_fire:
+  - name: zsh history deleted
+    events:
+      - exec: rm -f /Users/alice/.zsh_history
+      - delete: /Users/alice/.zsh_history
+  - name: HISTFILE unset in a script
+    events:
+      - exec: bash -c 'unset HISTFILE'
+should_not_fire:
+  - name: searching history
+    events:
+      - exec: grep ssh /Users/alice/.zsh_history
+  - name: deleting a renamed backup of history
+    events:
+      - exec: rm /Users/alice/old-history.txt
+      - delete: /Users/alice/old-history.txt
+  - name: reading the unified log
+    events:
+      - exec: log show --last 1h

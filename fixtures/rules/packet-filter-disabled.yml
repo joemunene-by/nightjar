@@ -1,0 +1,25 @@
+should_fire:
+  - name: pf disabled
+    events:
+      - exec: pfctl -d
+  - name: all rules flushed
+    events:
+      - exec: pfctl -F all
+  - name: short flush form
+    events:
+      - exec: pfctl -Fa
+should_not_fire:
+  - name: showing rules
+    events:
+      - exec: pfctl -s rules
+  - name: macro definition with -D while loading rules
+    events:
+      - exec: pfctl -D EXT=en0 -f /etc/pf.conf
+  - name: flushing only an anchor
+    events:
+      - exec: pfctl -a com.example/vpn -F all
+  - name: the Nightjar agent releasing isolation
+    procs:
+      agent: {path: /usr/local/bin/nightjar-agent, uid: 0}
+    events:
+      - exec: {cmd: pfctl -d, by: agent}

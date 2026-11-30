@@ -1,0 +1,31 @@
+should_fire:
+  - name: chmod +x in Downloads then ./tool
+    summary: made a downloaded file executable and ran /Users/alice/Downloads/tool
+    events:
+      - exec: {cmd: chmod +x ./tool, cwd: /Users/alice/Downloads}
+      - exec: {path: /Users/alice/Downloads/tool, args: [./tool], sign: unsigned, cwd: /Users/alice/Downloads}
+  - name: chmod 755 on the Desktop then run an ad hoc binary
+    events:
+      - exec: chmod 755 /Users/alice/Desktop/Setup
+      - wait: 2m
+      - exec: {path: /Users/alice/Desktop/Setup, args: [/Users/alice/Desktop/Setup], sign: adhoc}
+should_not_fire:
+  - name: the binary is Developer ID signed
+    events:
+      - exec: {cmd: chmod +x ./tool, cwd: /Users/alice/Downloads}
+      - exec: {path: /Users/alice/Downloads/tool, args: [./tool], sign: signed, cwd: /Users/alice/Downloads}
+  - name: chmod without execute permission
+    events:
+      - exec: chmod 644 /Users/alice/Downloads/tool
+      - exec: {path: /Users/alice/Downloads/tool, args: [./tool], sign: unsigned}
+  - name: run from a different shell
+    procs:
+      shell2: {path: /bin/zsh, parent: terminal}
+    events:
+      - exec: chmod +x /Users/alice/Downloads/tool
+      - exec: {path: /Users/alice/Downloads/tool, args: [./tool], sign: unsigned, by: shell2}
+  - name: run after the window
+    events:
+      - exec: chmod +x /Users/alice/Downloads/tool
+      - wait: 11m
+      - exec: {path: /Users/alice/Downloads/tool, args: [./tool], sign: unsigned}

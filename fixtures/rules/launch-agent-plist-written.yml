@@ -1,0 +1,19 @@
+should_fire:
+  - name: unsigned dropper writes a user launch agent
+    summary: wrote /Users/alice/Library/LaunchAgents/com.apple.softwareupdate.plist
+    events:
+      - exec: {path: /Users/Shared/.u/installer, args: [installer], sign: unsigned}
+      - create: /Users/alice/Library/LaunchAgents/com.apple.softwareupdate.plist
+  - name: third party app writes a launch daemon
+    events:
+      - exec: {path: /Applications/Updater.app/Contents/MacOS/Updater, args: [Updater], team: QQ12345678}
+      - write: /Library/LaunchDaemons/com.vendor.updater.plist
+should_not_fire:
+  - name: Apple's cp writes the plist
+    events:
+      - exec: cp a.plist /Users/alice/Library/LaunchAgents/
+      - create: /Users/alice/Library/LaunchAgents/a.plist
+  - name: vendor app writes a plist elsewhere
+    events:
+      - exec: {path: /Applications/Updater.app/Contents/MacOS/Updater, args: [Updater]}
+      - write: /Users/alice/Library/Preferences/com.vendor.updater.plist

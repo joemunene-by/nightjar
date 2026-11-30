@@ -1,0 +1,17 @@
+should_fire:
+  - name: sysadminctl turns the screen lock off
+    events:
+      - exec: sysadminctl -screenLock off -password -
+  - name: screensaver password turned off
+    events:
+      - exec: defaults write com.apple.screensaver askForPassword -int 0
+should_not_fire:
+  - name: screen lock set to immediate
+    events:
+      - exec: sysadminctl -screenLock immediate -password -
+  - name: screensaver password turned on
+    events:
+      - exec: defaults write com.apple.screensaver askForPassword -int 1
+  - name: reading the screensaver settings
+    events:
+      - exec: defaults read com.apple.screensaver

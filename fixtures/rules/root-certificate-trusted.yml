@@ -1,0 +1,20 @@
+should_fire:
+  - name: root CA trusted system wide
+    summary: zsh trusted a certificate
+    events:
+      - exec: security add-trusted-cert -d -r trustRoot -k /Library/Keychains/System.keychain /private/tmp/ca.crt
+  - name: trusted in the login keychain from a script
+    procs:
+      sh: {cmd: sh /Users/Shared/.s/setup.sh, parent: shell}
+    events:
+      - exec: {cmd: security add-trusted-cert -r trustRoot -k /Users/alice/Library/Keychains/login.keychain-db /Users/Shared/.s/r.cer, by: sh}
+should_not_fire:
+  - name: verifying a certificate
+    events:
+      - exec: security verify-cert -c cert.pem
+  - name: removing trust
+    events:
+      - exec: security remove-trusted-cert ca.crt
+  - name: listing certificates
+    events:
+      - exec: security find-certificate -a -c Apple

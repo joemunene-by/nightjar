@@ -1,0 +1,14 @@
+should_fire:
+  - name: JXA posting data out
+    events:
+      - exec: osascript -l JavaScript /tmp/send.js
+      - network: {remote: '198.51.100.4:443'}
+should_not_fire:
+  - name: osascript talking to a local helper
+    events:
+      - exec: osascript -l JavaScript /Users/alice/Scripts/local.js
+      - network: {remote: '127.0.0.1:4000'}
+  - name: osascript listening, not connecting out
+    events:
+      - exec: osascript -l JavaScript /Users/alice/Scripts/server.js
+      - network: {remote: '0.0.0.0:0', local: '127.0.0.1:9000', direction: listen}

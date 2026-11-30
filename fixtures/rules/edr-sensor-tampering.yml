@@ -1,0 +1,22 @@
+should_fire:
+  - name: kill -9 aimed at the agent
+    summary: sent signal 9 to /usr/local/bin/nightjar-agent
+    events:
+      - exec: kill -9 77
+      - signal: {target: /usr/local/bin/nightjar-agent, signal: 9}
+  - name: pkill stops eslogger
+    events:
+      - exec: pkill eslogger
+      - signal: {target: /usr/bin/eslogger, signal: 15}
+should_not_fire:
+  - name: launchd stopping the agent during an upgrade
+    events:
+      - signal: {target: /usr/local/bin/nightjar-agent, signal: 15, by: launchd}
+  - name: kill -9 of an ordinary app
+    events:
+      - exec: kill -9 812
+      - signal: {target: /Applications/Slack.app/Contents/MacOS/Slack, signal: 9}
+  - name: SIGHUP asking the agent to reload
+    events:
+      - exec: kill -HUP 77
+      - signal: {target: /usr/local/bin/nightjar-agent, signal: 1}

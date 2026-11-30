@@ -1,0 +1,17 @@
+should_fire:
+  - name: unsigned binary in a hidden /Users/Shared folder
+    events:
+      - exec: {path: /Users/Shared/.cache/agent, args: [agent], sign: unsigned}
+  - name: ad hoc signed payload in /private/tmp
+    events:
+      - exec: {path: /private/tmp/x/payload, args: [./payload], sign: adhoc}
+should_not_fire:
+  - name: Developer ID signed tool in /tmp
+    events:
+      - exec: {path: /private/tmp/installer/helper, args: [helper], sign: signed}
+  - name: cargo test binary under target/debug in /tmp
+    events:
+      - exec: {path: /private/tmp/cargo-test/target/debug/deps/app-1f2e, args: [app-1f2e], sign: adhoc}
+  - name: unsigned binary in a normal project folder
+    events:
+      - exec: {path: /Users/alice/src/app/build/app, args: [./app], sign: adhoc}

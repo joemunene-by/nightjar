@@ -1,0 +1,14 @@
+should_fire:
+  - name: hidden login item via System Events
+    events:
+      - exec: osascript -e 'tell application "System Events" to make login item at end with properties {path:"/Users/Shared/.x/run", hidden:true}'
+  - name: make new login item form
+    events:
+      - exec: osascript -e 'tell application "System Events" to make new login item at end of login items with properties {path:"/Applications/x.app"}'
+should_not_fire:
+  - name: listing login items
+    events:
+      - exec: osascript -e 'tell application "System Events" to get the name of every login item'
+  - name: deleting a login item
+    events:
+      - exec: osascript -e 'tell application "System Events" to delete login item "Spotify"'
