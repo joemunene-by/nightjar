@@ -167,16 +167,22 @@ fn compile(s: RuleSpec) -> Result<Rule> {
     })
 }
 
+const MAX_WINDOW_SECS: u64 = 30 * 24 * 3600;
+/// Longer values are cut before a regex runs, so one huge argument cannot stall the engine.
+const MAX_HAYSTACK: usize = 64 * 1024;
+
 pub fn duration(s: &str) -> Result<Duration> {
     let s = s.trim();
     let (n, unit) = s.split_at(s.find(|c: char| !c.is_ascii_digit()).ok_or_else(|| anyhow!("duration needs a unit: {s}"))?);
     let n: u64 = n.parse().with_context(|| format!("bad duration {s}"))?;
-    Ok(Duration::from_secs(match unit {
-        "s" => n,
-        "m" => n * 60,
-        "h" => n * 3600,
+    let per = match unit {
+        "s" => 1,
+        "m" => 60,
+        "h" => 3600,
         _ => bail!("unknown duration unit in {s}"),
-    }))
+    };
+    let secs = n.checked_mul(per).filter(|&x| x <= MAX_WINDOW_SECS).ok_or_else(|| anyhow!("duration {s} is longer than 30 days"))?;
+    Ok(Duration::from_secs(secs))
 }
 
 fn matcher(y: &Y) -> Result<Matcher> {
@@ -227,7 +233,7 @@ fn cond(key: &str, v: &Y) -> Result<Matcher> {
         values.push(match (r, &op) {
             (Y::String(s), _) if s.starts_with('$') && s.len() > 1 => Want::Capture(s[1..].to_string()),
             (Y::String(s), _) if glob => Want::Pattern(glob_regex(s)?),
-            (Y::String(s), Op::Re) => Want::Pattern(RegexBuilder::new(s).case_insensitive(true).build()?),
+            (Y::String(s), Op::Re) => Want::Pattern(limited(RegexBuilder::new(s).case_insensitive(true))?),
             (Y::String(s), _) => Want::Text(s.to_lowercase()),
             (Y::Number(n), _) => Want::Num(n.as_i64().ok_or_else(|| anyhow!("only integers are supported"))?),
             (Y::Bool(b), _) => Want::Bool(*b),
@@ -256,7 +262,22 @@ pub fn glob_regex(g: &str) -> Result<Regex> {
         }
     }
     re.push('$');
-    Ok(RegexBuilder::new(&re).case_insensitive(true).build()?)
+    limited(RegexBuilder::new(&re).case_insensitive(true))
+}
+
+fn limited(b: &mut RegexBuilder) -> Result<Regex> {
+    Ok(b.size_limit(1 << 20).dfa_size_limit(1 << 20).build()?)
+}
+
+fn cut(s: &str) -> &str {
+    if s.len() <= MAX_HAYSTACK {
+        return s;
+    }
+    let mut end = MAX_HAYSTACK;
+    while !s.is_char_boundary(end) {
+        end -= 1;
+    }
+    &s[..end]
 }
 
 impl Matcher {
@@ -282,7 +303,7 @@ fn test(op: &Op, got: &Val, want: &Want, caps: &Captures) -> bool {
     let text = || got.as_text().to_lowercase();
     match (op, want) {
         (_, Want::Capture(name)) => caps.get(name).is_some_and(|c| canon(&c.to_lowercase()) == canon(&text())),
-        (Op::Re, Want::Pattern(r)) => r.is_match(&got.as_text()),
+        (Op::Re, Want::Pattern(r)) => r.is_match(cut(&got.as_text())),
         (Op::Gt, Want::Num(n)) => matches!(got, Val::N(g) if g > n),
         (Op::Lt, Want::Num(n)) => matches!(got, Val::N(g) if g < n),
         (Op::Eq, Want::Num(n)) => matches!(got, Val::N(g) if g == n),
