@@ -89,13 +89,26 @@ fn valid_host(h: &str) -> bool {
     !h.is_empty() && h.len() <= 253 && h.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '.' | '_'))
 }
 
-async fn ingest(State(s): State<Arc<AppState>>, headers: HeaderMap, Json(batch): Json<Batch>) -> ApiResult<IngestReply> {
+async fn ingest(State(s): State<Arc<AppState>>, headers: HeaderMap, Json(mut batch): Json<Batch>) -> ApiResult<IngestReply> {
     require(&headers, &s.agent_token)?;
     if !valid_host(&batch.host) {
         return Err(ApiError::BadRequest("invalid host name".into()));
     }
     if batch.events.iter().any(|e| e.host != batch.host) {
         return Err(ApiError::BadRequest("every event must carry the batch host".into()));
+    }
+    // A future timestamp would hold detection windows open, so it is pulled back to the
+    // server's clock. Old timestamps are normal: spooled batches arrive late after an outage.
+    let now = chrono::Utc::now();
+    let mut clamped = 0;
+    for e in &mut batch.events {
+        if e.time > now + chrono::Duration::minutes(5) {
+            e.time = now;
+            clamped += 1;
+        }
+    }
+    if clamped > 0 {
+        tracing::warn!(host = %batch.host, clamped, "events stamped more than 5 minutes ahead were set to the server's time");
     }
     let mut store = s.store.lock().unwrap();
     let res = store.ingest(&batch)?;
@@ -405,6 +418,19 @@ mod action_tests {
         let (code, reply) = call(app, "POST", "/api/v1/ingest", AGENT, serde_json::to_value(&b).unwrap()).await;
         assert_eq!(code, StatusCode::OK);
         reply
+    }
+
+    #[tokio::test]
+    async fn future_event_times_are_pulled_back_to_the_server_clock() {
+        let app = app();
+        let mut b = seeded();
+        b.events.truncate(1);
+        b.events[0].time = chrono::DateTime::<chrono::Utc>::MAX_UTC;
+        let (code, _) = call(&app, "POST", "/api/v1/ingest", AGENT, serde_json::to_value(&b).unwrap()).await;
+        assert_eq!(code, StatusCode::OK);
+        let (_, evs) = call(&app, "GET", &format!("/api/v1/hosts/{}/events", b.host), ADMIN, serde_json::Value::Null).await;
+        let t: chrono::DateTime<chrono::Utc> = evs[0]["time"].as_str().unwrap().parse().unwrap();
+        assert!(t <= chrono::Utc::now(), "stored time {t}");
     }
 
     #[tokio::test]

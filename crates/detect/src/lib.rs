@@ -48,18 +48,48 @@ struct Partial {
 }
 
 const CACHE_CAP: usize = 400_000;
-const PARTIALS_PER_SCOPE: usize = 64;
+const CACHE_BYTES: usize = 256 << 20;
+const ARGS_BYTES: usize = 8 << 10;
+const PARTIALS_PER_SCOPE: usize = 1024;
+const WINDOW_CAP: usize = 4096;
+const SWEEP_EVERY: u64 = 4096;
 const MAX_DEPTH: usize = 32;
 
-type Window = VecDeque<(DateTime<Utc>, String, i64)>;
+#[derive(Default)]
+struct Window {
+    events: VecDeque<(DateTime<Utc>, String, i64)>,
+    tags: HashMap<String, usize>,
+}
+
+impl Window {
+    fn push(&mut self, t: DateTime<Utc>, tag: String, eid: i64) {
+        *self.tags.entry(tag.clone()).or_default() += 1;
+        self.events.push_back((t, tag, eid));
+    }
+
+    fn pop(&mut self) {
+        if let Some((_, tag, _)) = self.events.pop_front()
+            && let Some(n) = self.tags.get_mut(&tag)
+        {
+            *n -= 1;
+            if *n == 0 {
+                self.tags.remove(&tag);
+            }
+        }
+    }
+}
+
+type ScopeKey = (usize, String);
 
 pub struct Engine {
     rules: Vec<Rule>,
-    cache: HashMap<(String, String), ProcInfo>,
-    order: VecDeque<(String, String)>,
-    partials: HashMap<(usize, String), Vec<Partial>>,
-    windows: HashMap<(usize, String), Window>,
-    fired: HashSet<(usize, String)>,
+    cache: HashMap<String, Box<ProcInfo>>,
+    cache_bytes: usize,
+    order: VecDeque<String>,
+    partials: HashMap<ScopeKey, Vec<Partial>>,
+    windows: HashMap<ScopeKey, Window>,
+    fired: HashSet<ScopeKey>,
+    seen: u64,
 }
 
 impl Engine {
@@ -67,10 +97,12 @@ impl Engine {
         Self {
             rules,
             cache: HashMap::new(),
+            cache_bytes: 0,
             order: VecDeque::new(),
             partials: HashMap::new(),
             windows: HashMap::new(),
             fired: HashSet::new(),
+            seen: 0,
         }
     }
 
@@ -93,25 +125,46 @@ impl Engine {
         &self.rules
     }
 
-    fn remember(&mut self, host: &str, info: ProcInfo) {
-        let k = (host.to_string(), info.key.clone());
-        if self.cache.insert(k.clone(), info).is_none() {
-            self.order.push_back(k);
-            if self.order.len() > CACHE_CAP
-                && let Some(old) = self.order.pop_front()
-            {
-                self.cache.remove(&old);
+    fn remember(&mut self, host: &str, mut info: ProcInfo) {
+        slim(&mut info.args);
+        let k = cache_key(host, &info.key);
+        if self.cache.len() == CACHE_CAP / 2 && self.cache.capacity() < CACHE_CAP * 2 {
+            // Eviction leaves tombstones; sizing for twice the cap once means the table never
+            // doubles while full.
+            self.cache.reserve(CACHE_CAP * 2 - self.cache.len());
+        }
+        self.cache_bytes += weight(&info);
+        match self.cache.insert(k.clone(), Box::new(info)) {
+            Some(old) => self.cache_bytes -= weight(&old),
+            None => self.order.push_back(k),
+        }
+        while self.order.len() > CACHE_CAP || self.cache_bytes > CACHE_BYTES {
+            let Some(old) = self.order.pop_front() else { break };
+            if let Some(p) = self.cache.remove(&old) {
+                self.cache_bytes -= weight(&p);
             }
         }
     }
 
+    /// Drops sequence and threshold state that can no longer complete, so idle hosts, exited
+    /// processes and one-off groups do not accumulate.
+    fn sweep(&mut self, now: DateTime<Utc>) {
+        let Self { rules, partials, windows, .. } = self;
+        partials.retain(|(i, _), slot| {
+            let within = window_of(&rules[*i]);
+            slot.retain(|p| now - p.started <= within);
+            !slot.is_empty()
+        });
+        windows.retain(|(i, _), w| w.events.back().is_some_and(|(t, _, _)| *t <= now && now - *t <= window_of(&rules[*i])));
+    }
+
     fn get(&self, host: &str, key: &str, lineage: &dyn Lineage) -> Option<ProcInfo> {
-        self.cache.get(&(host.to_string(), key.to_string())).cloned().or_else(|| lineage.lookup(host, key))
+        self.cache.get(&cache_key(host, key)).map(|p| (**p).clone()).or_else(|| lineage.lookup(host, key))
     }
 
     fn learn(&mut self, ev: &Event) -> (ProcInfo, ProcInfo) {
         let host = &ev.host;
-        let known_args = self.cache.get(&(host.clone(), ev.actor.key.0.clone())).map(|p| p.args.clone()).unwrap_or_default();
+        let known_args = self.cache.get(&cache_key(host, &ev.actor.key.0)).map(|p| p.args.clone()).unwrap_or_default();
         let actor = ProcInfo::from_process(&ev.actor, known_args);
         self.remember(host, actor.clone());
         let subject = match &ev.body {
@@ -153,6 +206,10 @@ impl Engine {
         if self.fired.len() > 200_000 {
             self.fired.clear();
         }
+        self.seen += 1;
+        if self.seen.is_multiple_of(SWEEP_EVERY) {
+            self.sweep(ctx.ev.time);
+        }
         out
     }
 
@@ -178,36 +235,49 @@ impl Engine {
                     Scope::Process => format!("{}/{}", ctx.ev.host, ctx.actor.key.split('.').next().unwrap_or("")),
                 };
                 let within = chrono::Duration::from_std(*within).ok()?;
-                let slot = self.partials.entry((i, scope_key)).or_default();
-                slot.retain(|p| now - p.started <= within);
+                let key = (i, scope_key);
                 let mut done = None;
-                for p in slot.iter_mut() {
-                    let (m, caps) = &steps[p.step];
-                    if m.eval(ctx, &p.caps) {
-                        capture(ctx, caps, &mut p.caps);
-                        p.events.push(eid);
-                        p.step += 1;
-                        if p.step == steps.len() {
-                            done = Some(p.events.clone());
-                            break;
+                if let Some(slot) = self.partials.get_mut(&key) {
+                    slot.retain(|p| p.started <= now && now - p.started <= within);
+                    for p in slot.iter_mut() {
+                        let (m, caps) = &steps[p.step];
+                        if m.eval(ctx, &p.caps) {
+                            capture(ctx, caps, &mut p.caps);
+                            p.events.push(eid);
+                            p.step += 1;
+                            if p.step == steps.len() {
+                                done = Some(p.events.clone());
+                                break;
+                            }
                         }
+                    }
+                    if done.is_some() {
+                        slot.retain(|p| p.step < steps.len());
+                    }
+                    if slot.is_empty() {
+                        self.partials.remove(&key);
                     }
                 }
                 if let Some(evs) = done {
-                    slot.retain(|p| p.step < steps.len());
                     return Some(self.alert(i, ctx, evs));
                 }
                 let (m0, caps0) = &steps[0];
-                if m0.eval(ctx, &empty) {
-                    let mut caps = rule::Captures::new();
-                    capture(ctx, caps0, &mut caps);
-                    if slot.iter().any(|p| p.step == 1 && p.caps == caps) {
-                        return None;
-                    }
-                    if slot.len() >= PARTIALS_PER_SCOPE {
-                        slot.remove(0);
-                    }
-                    slot.push(Partial { step: 1, started: now, caps, events: vec![eid] });
+                if !m0.eval(ctx, &empty) {
+                    return None;
+                }
+                let mut caps = rule::Captures::new();
+                capture(ctx, caps0, &mut caps);
+                let slot = self.partials.entry(key.clone()).or_default();
+                if slot.iter().any(|p| p.step == 1 && p.caps == caps) {
+                    return None;
+                }
+                let flooded = slot.len() >= PARTIALS_PER_SCOPE;
+                if flooded {
+                    slot.remove(0);
+                }
+                slot.push(Partial { step: 1, started: now, caps, events: vec![eid] });
+                if flooded && self.fired.insert((i, format!("flood/{}", key.1))) {
+                    return Some(self.flood_alert(i, ctx, eid));
                 }
                 None
             }
@@ -218,17 +288,17 @@ impl Engine {
                 let group = ctx.field(by).first().map(Val::as_text).unwrap_or_default();
                 let tag = distinct.as_ref().and_then(|d| ctx.field(d).first().map(Val::as_text)).unwrap_or_else(|| eid.to_string());
                 let within = chrono::Duration::from_std(*within).ok()?;
-                let w = self.windows.entry((i, format!("{}/{group}", ctx.ev.host))).or_default();
-                w.push_back((now, tag, eid));
-                while w.front().is_some_and(|(t, _, _)| now - *t > within) {
-                    w.pop_front();
+                let key = (i, format!("{}/{group}", ctx.ev.host));
+                let w = self.windows.entry(key.clone()).or_default();
+                w.push(now, tag, eid);
+                while w.events.front().is_some_and(|(t, _, _)| *t > now || now - *t > within) || w.events.len() > WINDOW_CAP {
+                    w.pop();
                 }
-                let n = w.iter().map(|(_, t, _)| t).collect::<HashSet<_>>().len();
-                if n < *count {
+                if w.tags.len() < *count {
                     return None;
                 }
-                let evs: Vec<i64> = w.iter().rev().take(50).map(|(_, _, e)| *e).collect::<Vec<_>>().into_iter().rev().collect();
-                w.clear();
+                let evs: Vec<i64> = w.events.iter().rev().take(50).map(|(_, _, e)| *e).collect::<Vec<_>>().into_iter().rev().collect();
+                self.windows.remove(&key);
                 Some(self.alert(i, ctx, evs))
             }
         }
@@ -249,6 +319,68 @@ impl Engine {
             summary: render(&r.summary, ctx),
         }
     }
+}
+
+impl Engine {
+    /// A sequence rule had to drop pending matches to stay within its memory budget. That only
+    /// happens when something starts thousands of first steps in one window, which is itself
+    /// worth a look and may be an attempt to push a real first step out.
+    fn flood_alert(&self, i: usize, ctx: &Ctx, eid: i64) -> Alert {
+        let r = &self.rules[i];
+        Alert {
+            rule: "detection-state-flooded".into(),
+            title: "Detection state flooded".into(),
+            severity: Severity::Medium,
+            tactic: "defense-evasion".into(),
+            techniques: vec!["T1562".into()],
+            host: ctx.ev.host.clone(),
+            time: ctx.ev.time,
+            process: ctx.subject.key.clone(),
+            events: vec![eid],
+            summary: format!(
+                "{} started over {PARTIALS_PER_SCOPE} partial matches of {} in one window; the oldest were dropped",
+                ctx.actor.path, r.id
+            ),
+        }
+    }
+}
+
+fn window_of(r: &Rule) -> chrono::Duration {
+    match &r.logic {
+        Logic::Sequence { within, .. } | Logic::Threshold { within, .. } => chrono::Duration::from_std(*within).unwrap_or_default(),
+        Logic::Single(_) => chrono::Duration::zero(),
+    }
+}
+
+fn cache_key(host: &str, key: &str) -> String {
+    format!("{host}\u{0}{key}")
+}
+
+fn weight(p: &ProcInfo) -> usize {
+    p.path.len() + p.key.len() + p.args.iter().map(|a| a.len() + 24).sum::<usize>() + 160
+}
+
+/// Cached images keep at most ARGS_BYTES of argv; the full argv stays in the stored event.
+fn slim(args: &mut Vec<String>) {
+    let mut budget = ARGS_BYTES;
+    let mut keep = 0;
+    for a in args.iter_mut() {
+        if budget == 0 {
+            break;
+        }
+        if a.len() > budget {
+            let mut end = budget;
+            while !a.is_char_boundary(end) {
+                end -= 1;
+            }
+            a.truncate(end);
+            a.shrink_to_fit();
+        }
+        budget -= a.len();
+        keep += 1;
+    }
+    args.truncate(keep);
+    args.shrink_to_fit();
 }
 
 fn capture(ctx: &Ctx, wanted: &std::collections::BTreeMap<String, String>, into: &mut rule::Captures) {
