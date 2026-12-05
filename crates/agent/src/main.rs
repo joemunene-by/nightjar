@@ -38,6 +38,9 @@ enum Cmd {
         server: Option<String>,
         #[arg(long, env = "NIGHTJAR_AGENT_TOKEN", hide_env_values = true)]
         token: Option<String>,
+        /// Read the agent token from a root-only file instead of the environment.
+        #[arg(long, conflicts_with = "token")]
+        token_file: Option<PathBuf>,
         /// Seconds between network socket snapshots; 0 turns network telemetry off.
         #[arg(long, default_value_t = net::DEFAULT_INTERVAL.as_secs())]
         net_interval: u64,
@@ -59,11 +62,15 @@ async fn main() -> Result<()> {
     let host = cli.host.unwrap_or_else(node_name);
     match cli.cmd {
         Cmd::Replay { file } => replay(&file, &host),
-        Cmd::Run { out, events, server, token, net_interval, spool, isolate_dry_run } => {
+        Cmd::Run { out, events, server, token, token_file, net_interval, spool, isolate_dry_run } => {
+            let token = match token_file {
+                Some(f) => Some(read_token(&f)?),
+                None => token,
+            };
             let ship = match server {
                 Some(url) => Some(ship::ShipConfig {
                     url,
-                    token: token.context("--server needs --token or NIGHTJAR_AGENT_TOKEN")?,
+                    token: token.context("--server needs --token, --token-file or NIGHTJAR_AGENT_TOKEN")?,
                     host: host.clone(),
                     spool,
                     max_batch: 500,
@@ -74,6 +81,17 @@ async fn main() -> Result<()> {
             run(&host, out, events, ship, isolate_dry_run, net_interval).await
         }
     }
+}
+
+fn read_token(path: &std::path::Path) -> Result<String> {
+    use std::os::unix::fs::MetadataExt;
+    let meta = std::fs::metadata(path).with_context(|| format!("reading {}", path.display()))?;
+    if meta.mode() & 0o077 != 0 {
+        bail!("{} must not be readable by group or others", path.display());
+    }
+    let t = std::fs::read_to_string(path)?.trim().to_string();
+    anyhow::ensure!(t.len() >= 24, "token in {} is shorter than 24 characters", path.display());
+    Ok(t)
 }
 
 fn node_name() -> String {
@@ -135,6 +153,10 @@ async fn run(
         .args(["--format", "json"])
         .stdout(Stdio::piped())
         .stderr(Stdio::inherit())
+        .env_remove("NIGHTJAR_AGENT_TOKEN")
+        // eslogger drops events from its own process group, which would hide whatever
+        // script launched the agent.
+        .process_group(0)
         .kill_on_drop(true)
         .spawn()
         .context("starting eslogger (is the agent running as root?)")?;
@@ -175,6 +197,9 @@ async fn run(
     let mut netpoll = net::NetPoller::new(host);
     let mut tick = tokio::time::interval(std::time::Duration::from_secs(net_interval.max(1)));
     tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+    let mut sigterm = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())?;
+    let ctrl_c = tokio::signal::ctrl_c();
+    tokio::pin!(ctrl_c);
 
     let mut seq = 0u64;
     loop {
@@ -200,7 +225,8 @@ async fn run(
                     seq += 1;
                 }
             }
-            _ = tokio::signal::ctrl_c() => break,
+            _ = &mut ctrl_c => break,
+            _ = sigterm.recv() => break,
         }
     }
     if let Sink::Lines(w) = &mut sink {
