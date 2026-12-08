@@ -1,0 +1,32 @@
+#!/bin/sh
+# The package carries no token. A fleet writes agent.env (root:wheel 0600) with its MDM before
+# or after this package; the daemon starts only once that file is in place.
+set -eu
+
+LABEL=io.github.joemunene-by.nightjar.agent
+target=${3:-/}
+if [ "$target" = / ]; then target=''; fi
+app="$target/Library/Application Support/Nightjar"
+config="$app/agent.env"
+
+install -m 0644 -o root -g wheel "$app/share/$LABEL.plist" "$target/Library/LaunchDaemons/$LABEL.plist"
+install -m 0644 -o root -g wheel "$app/share/nightjar.newsyslog.conf" "$target/private/etc/newsyslog.d/nightjar.conf"
+install -d -m 0750 -o root -g wheel "$target/var/log/nightjar"
+install -d -m 0700 -o root -g wheel "$target/var/db/nightjar"
+install -d -m 0700 -o root -g wheel "$target/var/db/nightjar/spool"
+if [ ! -f "$target/var/log/nightjar/agent.log" ]; then
+	install -m 0640 -o root -g wheel /dev/null "$target/var/log/nightjar/agent.log"
+fi
+
+[ -z "$target" ] || exit 0
+
+if [ ! -f "$config" ] || ! grep -q '^NIGHTJAR_AGENT_TOKEN=.\{24,\}' "$config"; then
+	echo "Nightjar: $config is missing or has no token; the daemon was not started."
+	exit 0
+fi
+chown root:wheel "$config"
+chmod 0600 "$config"
+
+launchctl enable "system/$LABEL"
+launchctl bootstrap system "/Library/LaunchDaemons/$LABEL.plist" || true
+exit 0

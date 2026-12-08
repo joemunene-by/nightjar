@@ -1,0 +1,26 @@
+name: nightjar
+
+services:
+  server:
+    build:
+      context: ../..
+      dockerfile: packaging/server/Dockerfile
+    image: nightjar-server:0.1.0
+    env_file: server.env
+    ports:
+      - "127.0.0.1:8740:8740"
+    volumes:
+      - nightjar-data:/var/lib/nightjar
+      - ../../rules:/etc/nightjar/rules:ro
+    tmpfs:
+      - /tmp
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    stop_grace_period: 20s
+    restart: unless-stopped
+
+volumes:
+  nightjar-data:

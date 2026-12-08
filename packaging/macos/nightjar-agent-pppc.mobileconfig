@@ -1,0 +1,80 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>PayloadDisplayName</key>
+	<string>Nightjar Agent: Full Disk Access and background item</string>
+	<key>PayloadDescription</key>
+	<string>Grants the Nightjar agent Full Disk Access so it can run eslogger, and keeps its LaunchDaemon from being turned off in Login Items. Must be delivered by a user-approved MDM; TCC ignores PPPC payloads installed by hand.</string>
+	<key>PayloadIdentifier</key>
+	<string>io.github.joemunene-by.nightjar.agent.profile</string>
+	<key>PayloadOrganization</key>
+	<string>Nightjar</string>
+	<key>PayloadScope</key>
+	<string>System</string>
+	<key>PayloadType</key>
+	<string>Configuration</string>
+	<key>PayloadUUID</key>
+	<string>B265AA8E-664F-4CE4-8B2F-DA4FDA0AEAF4</string>
+	<key>PayloadVersion</key>
+	<integer>1</integer>
+	<key>PayloadContent</key>
+	<array>
+		<dict>
+			<key>PayloadDisplayName</key>
+			<string>Nightjar agent Full Disk Access</string>
+			<key>PayloadIdentifier</key>
+			<string>io.github.joemunene-by.nightjar.agent.profile.tcc</string>
+			<key>PayloadType</key>
+			<string>com.apple.TCC.configuration-profile-policy</string>
+			<key>PayloadUUID</key>
+			<string>A3135810-69F6-4722-BC77-CA979CB5D2B4</string>
+			<key>PayloadVersion</key>
+			<integer>1</integer>
+			<key>Services</key>
+			<dict>
+				<key>SystemPolicyAllFiles</key>
+				<array>
+					<dict>
+						<key>Identifier</key>
+						<string>/Library/Application Support/Nightjar/bin/nightjar-agent</string>
+						<key>IdentifierType</key>
+						<string>path</string>
+						<key>CodeRequirement</key>
+						<string>identifier "io.github.joemunene-by.nightjar.agent" and anchor apple generic and certificate 1[field.1.2.840.113635.100.6.2.6] /* exists */ and certificate leaf[field.1.2.840.113635.100.6.1.13] /* exists */ and certificate leaf[subject.OU] = "REPLACE_WITH_TEAM_ID"</string>
+						<key>Authorization</key>
+						<string>Allow</string>
+						<key>StaticCode</key>
+						<false/>
+						<key>Comment</key>
+						<string>eslogger requires its responsible process to hold Full Disk Access.</string>
+					</dict>
+				</array>
+			</dict>
+		</dict>
+		<dict>
+			<key>PayloadDisplayName</key>
+			<string>Nightjar agent background item</string>
+			<key>PayloadIdentifier</key>
+			<string>io.github.joemunene-by.nightjar.agent.profile.servicemanagement</string>
+			<key>PayloadType</key>
+			<string>com.apple.servicemanagement</string>
+			<key>PayloadUUID</key>
+			<string>222D697A-5E1C-46C9-B1BD-D8C11634C3FB</string>
+			<key>PayloadVersion</key>
+			<integer>1</integer>
+			<key>Rules</key>
+			<array>
+				<dict>
+					<key>RuleType</key>
+					<string>Label</string>
+					<key>RuleValue</key>
+					<string>io.github.joemunene-by.nightjar.agent</string>
+					<key>Comment</key>
+					<string>Managed LaunchDaemon: users cannot disable it in Login Items.</string>
+				</dict>
+			</array>
+		</dict>
+	</array>
+</dict>
+</plist>

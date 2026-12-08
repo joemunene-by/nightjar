@@ -1,0 +1,58 @@
+#!/bin/sh
+# launchd starts this. It reads the root-only config and execs the agent, so the token
+# reaches the agent through its environment and never appears in the plist or in argv.
+set -eu
+
+config=${NIGHTJAR_CONFIG:-"/Library/Application Support/Nightjar/agent.env"}
+pidfile=${NIGHTJAR_PIDFILE:-/var/run/nightjar-agent.pid}
+spool=/var/db/nightjar/spool
+agent="$(cd "$(dirname "$0")" && pwd)/nightjar-agent"
+
+die() {
+	echo "nightjar-agent-launch: $*" >&2
+	exit 78
+}
+
+[ -f "$config" ] || die "missing $config"
+owner=$(stat -f '%u' "$config")
+mode=$(stat -f '%Lp' "$config")
+[ "$owner" = "$(id -u)" ] || die "$config must be owned by uid $(id -u), not $owner"
+case $mode in
+	*00) ;;
+	*) die "$config must not be readable by group or others (mode $mode)" ;;
+esac
+
+server='' token='' host='' events='' rust_log=info
+while IFS= read -r line || [ -n "$line" ]; do
+	case $line in
+		'' | '#'*) continue ;;
+		*=*) ;;
+		*) die "malformed line in $config (expected KEY=value)" ;;
+	esac
+	key=${line%%=*}
+	value=${line#*=}
+	case $key in
+		NIGHTJAR_SERVER) server=$value ;;
+		NIGHTJAR_AGENT_TOKEN) token=$value ;;
+		NIGHTJAR_HOST) host=$value ;;
+		NIGHTJAR_EVENTS) events=$value ;;
+		RUST_LOG) rust_log=$value ;;
+		*) die "unknown key $key in $config" ;;
+	esac
+done <"$config"
+
+[ -n "$server" ] || die "NIGHTJAR_SERVER is not set in $config"
+[ "${#token}" -ge 24 ] || die "NIGHTJAR_AGENT_TOKEN in $config is missing or shorter than 24 characters"
+[ -x "$agent" ] || die "agent binary not found at $agent"
+
+set -- run --server "$server" --spool "$spool"
+if [ -n "$host" ]; then set -- "$@" --host "$host"; fi
+if [ -n "$events" ]; then set -- "$@" --events "$events"; fi
+
+# newsyslog signals this pid after rotating the log; launchd then restarts the job on a fresh file.
+echo "$$" >"$pidfile"
+
+NIGHTJAR_AGENT_TOKEN=$token
+RUST_LOG=$rust_log
+export NIGHTJAR_AGENT_TOKEN RUST_LOG
+exec "$agent" "$@"
