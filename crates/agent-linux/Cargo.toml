@@ -1,0 +1,34 @@
+[package]
+name = "nightjar-agent-linux"
+version = "0.1.0"
+edition = "2024"
+license = "Apache-2.0"
+publish = false
+
+[[bin]]
+name = "nightjar-agent-linux"
+path = "src/main.rs"
+
+[dependencies]
+anyhow = "1"
+chrono = { version = "0.4", default-features = false, features = ["serde", "clock", "std"] }
+clap = { version = "4", features = ["derive", "env"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "net", "io-util", "signal", "sync", "time", "fs"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+nightjar-proto = { path = "../proto" }
+flate2 = "1"
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "json"] }
+uuid = { version = "1", features = ["v4"] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+aya = { version = "0.16", default-features = false }
+libc = "0.2"
+
+# Kept out of the root workspace so a macOS `cargo build` never needs the BPF toolchain.
+[workspace]
+
+[dev-dependencies]
+nightjar-detect = { path = "../detect" }
