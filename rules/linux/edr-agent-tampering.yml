@@ -1,0 +1,17 @@
+id: edr-agent-tampering-linux
+title: Nightjar Linux agent signalled to stop
+description: >
+  A process sent a terminating or stopping signal to the Nightjar Linux agent. Attackers kill or
+  freeze endpoint sensors before they act.
+severity: high
+tactic: defense_evasion
+techniques: [T1562.001]
+false_positives:
+  - An administrator stopping the agent by hand or through systemd.
+summary: "{actor.path} sent signal {signal} to {target.path}"
+when:
+  kind: signal
+  signal: [2, 9, 15, 19]
+  target.name: nightjar-agent-linux
+  not:
+    actor.name: [systemd, nightjar-agent-linux]

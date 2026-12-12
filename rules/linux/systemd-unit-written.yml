@@ -1,0 +1,18 @@
+id: systemd-unit-written
+title: Systemd unit file created or changed
+description: >
+  A service, timer or other unit file was written into a systemd unit directory, system-wide or in
+  a user's ~/.config/systemd/user. A new unit is the standard way to make a program start on boot
+  or on a schedule.
+severity: medium
+tactic: persistence
+techniques: [T1543.002, T1053.006]
+false_positives:
+  - Package installs and administrators adding services by hand.
+summary: "{actor.name} wrote {path}"
+when:
+  kind: [file_create, file_write, file_rename]
+  path|glob: ['/etc/systemd/system/**', '/usr/lib/systemd/system/**', '/lib/systemd/system/**', '/run/systemd/system/**', '/home/*/.config/systemd/user/**', '/root/.config/systemd/user/**']
+  path|re: '\.(service|timer|socket|path|mount)$'
+  not:
+    actor.name: [dpkg, apt, apt-get, rpm, dnf, yum, systemd]

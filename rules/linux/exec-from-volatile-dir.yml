@@ -1,0 +1,15 @@
+id: exec-from-shared-memory-or-memfd
+title: Program executed from shared memory, /var/tmp or a memfd
+description: >
+  A binary ran from /dev/shm, /run/user, /var/tmp or an anonymous memfd. These locations are
+  writable by every user or never touch the disk, and droppers and cryptominers use them to stage
+  payloads. Execution from /tmp and hidden folders is covered by unsigned-exec-from-temp-or-hidden.
+severity: high
+tactic: defense_evasion
+techniques: [T1059, T1620]
+false_positives:
+  - Software that unpacks itself into /var/tmp before running, such as some installers.
+summary: "{parent.name} launched {proc.path}"
+when:
+  kind: exec
+  proc.path|glob: ['/dev/shm/**', '/run/shm/**', '/run/user/*/**', '/var/tmp/**', '/memfd:*']

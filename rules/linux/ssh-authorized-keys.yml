@@ -1,0 +1,14 @@
+id: ssh-authorized-keys-changed-linux
+title: SSH authorized_keys changed on Linux
+description: >
+  A user's or root's authorized_keys file was created, written or replaced, adding a key that can
+  log in without a password.
+severity: medium
+tactic: persistence
+techniques: [T1098.004]
+false_positives:
+  - Users adding their own keys with ssh-copy-id, and cloud-init provisioning on first boot.
+summary: "{actor.name} wrote {path}"
+when:
+  kind: [file_write, file_create, file_rename]
+  path|glob: ['/home/*/.ssh/authorized_keys', '/home/*/.ssh/authorized_keys2', '/root/.ssh/authorized_keys', '/root/.ssh/authorized_keys2']

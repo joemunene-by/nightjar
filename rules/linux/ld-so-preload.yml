@@ -1,0 +1,14 @@
+id: ld-so-preload-modified
+title: /etc/ld.so.preload changed
+description: >
+  /etc/ld.so.preload was created, written or replaced. Every dynamically linked program loads the
+  libraries listed there, so it is a favourite of userland rootkits that hide files and processes.
+severity: critical
+tactic: defense_evasion
+techniques: [T1574.006]
+false_positives:
+  - Rare; some memory allocators or profilers are installed this way on purpose.
+summary: "{actor.path} wrote {path}"
+when:
+  kind: [file_create, file_write, file_rename]
+  path: /etc/ld.so.preload

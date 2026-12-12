@@ -1,0 +1,23 @@
+should_fire:
+  - name: bash history deleted
+    procs: &linux
+      sshd: {path: /usr/sbin/sshd}
+      shell: {path: /bin/bash, cmd: -bash, parent: sshd}
+    events:
+      - exec: {path: /bin/rm, cmd: rm -f /home/bob/.bash_history}
+      - delete: /home/bob/.bash_history
+  - name: root history moved away
+    procs: *linux
+    events:
+      - exec: {path: /bin/mv, cmd: mv /root/.bash_history /tmp/h}
+      - rename: {from: /root/.bash_history, to: /tmp/h}
+should_not_fire:
+  - name: old history backup deleted
+    procs: *linux
+    events:
+      - exec: {path: /bin/rm, cmd: rm /home/bob/.bash_history.old}
+      - delete: /home/bob/.bash_history.old
+  - name: a temp file renamed onto the history file
+    procs: *linux
+    events:
+      - rename: {from: /home/bob/.bash_history.tmp, to: /home/bob/.bash_history, by: shell}

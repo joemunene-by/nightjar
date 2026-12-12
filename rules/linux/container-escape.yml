@@ -1,0 +1,22 @@
+id: container-escape-attempt
+title: Container escape technique used
+description: >
+  A command or file write matches a known way out of a container: nsenter into the namespaces of
+  PID 1, a docker run that mounts the host root or disables isolation, or a write to a cgroup v1
+  release_agent file.
+severity: high
+tactic: privilege_escalation
+techniques: [T1611]
+false_positives:
+  - Administrators debugging the host from a privileged toolbox container.
+summary: "{proc.name}: {proc.cmdline}"
+when:
+  any:
+    - kind: exec
+      proc.name: nsenter
+      cmdline|re: '\s(-t\s*|--target[=\s]\s*)1(\s|$)'
+    - kind: exec
+      proc.name: [docker, podman, nerdctl]
+      cmdline|re: '\brun\b.*(--privileged|-v\s*/:/|--volume[=\s]/:/|--pid[=\s]host)'
+    - kind: [file_write, file_create]
+      path|glob: '/sys/fs/cgroup/**/release_agent'
