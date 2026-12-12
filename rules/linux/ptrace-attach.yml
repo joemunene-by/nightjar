@@ -1,0 +1,15 @@
+id: ptrace-attach-to-other-process
+title: Process attached to another process with ptrace
+description: >
+  A process asked the kernel for full debug access to another process (PTRACE_ATTACH or
+  PTRACE_SEIZE, process_vm_writev, or opening /proc/PID/mem for writing). Injectors and credential
+  stealers use this to read secrets from memory or run code inside a trusted process.
+severity: high
+tactic: defense_evasion
+techniques: [T1055.008]
+false_positives:
+  - Debuggers and tracers (gdb, strace, ltrace) and crash reporters.
+summary: "{actor.path} attached to {target.path} ({access})"
+when:
+  kind: process_access
+  access: [ptrace_attach, proc_mem]

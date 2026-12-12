@@ -1,0 +1,101 @@
+mod btf;
+#[cfg(test)]
+mod detect_tests;
+#[cfg(target_os = "linux")]
+mod live;
+mod map;
+#[allow(dead_code)]
+#[path = "../../agent/src/ship.rs"]
+mod ship;
+#[allow(dead_code)]
+mod wire;
+
+use std::path::PathBuf;
+
+use anyhow::{Context, Result};
+use clap::{Parser, Subcommand};
+
+#[derive(Parser)]
+#[command(name = "nightjar-agent-linux", about = "Nightjar Linux telemetry agent (eBPF)")]
+struct Cli {
+    /// Host name stamped on every event. Defaults to the machine's node name.
+    #[arg(long, global = true)]
+    host: Option<String>,
+    #[command(subcommand)]
+    cmd: Cmd,
+}
+
+#[derive(Subcommand)]
+enum Cmd {
+    /// Collect live telemetry from the kernel (needs root, or CAP_BPF plus CAP_PERFMON).
+    Run {
+        /// Write NDJSON here instead of stdout.
+        #[arg(long)]
+        out: Option<PathBuf>,
+        /// Ship to a Nightjar server instead of writing NDJSON.
+        #[arg(long)]
+        server: Option<String>,
+        #[arg(long, env = "NIGHTJAR_AGENT_TOKEN", hide_env_values = true)]
+        token: Option<String>,
+        /// Where undeliverable batches wait for the server to come back.
+        #[arg(long, default_value = "/var/lib/nightjar/spool")]
+        spool: PathBuf,
+        /// BPF object to load instead of the one embedded at build time.
+        #[arg(long)]
+        bpf: Option<PathBuf>,
+    },
+    /// Print the kernel struct offsets read from BTF, for checking a new kernel.
+    Offsets {
+        #[arg(long, default_value = "/sys/kernel/btf/vmlinux")]
+        btf: PathBuf,
+    },
+}
+
+#[tokio::main]
+async fn main() -> Result<()> {
+    tracing_subscriber::fmt()
+        .with_env_filter(tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| "info".into()))
+        .with_writer(std::io::stderr)
+        .init();
+    let cli = Cli::parse();
+    let host = cli.host.unwrap_or_else(node_name);
+    match cli.cmd {
+        Cmd::Offsets { btf } => {
+            let raw = std::fs::read(&btf).with_context(|| format!("reading {}", btf.display()))?;
+            println!("{:#?}", btf::Btf::parse(&raw)?.offsets()?);
+            Ok(())
+        }
+        Cmd::Run { out, server, token, spool, bpf } => {
+            let ship = match server {
+                Some(url) => Some(ship::ShipConfig {
+                    url,
+                    token: token.context("--server needs --token or NIGHTJAR_AGENT_TOKEN")?,
+                    host: host.clone(),
+                    spool,
+                    max_batch: 500,
+                    max_spool_files: 2000,
+                }),
+                None => None,
+            };
+            run(&host, out, ship, bpf).await
+        }
+    }
+}
+
+#[cfg(target_os = "linux")]
+async fn run(host: &str, out: Option<PathBuf>, ship: Option<ship::ShipConfig>, bpf: Option<PathBuf>) -> Result<()> {
+    live::run(host, out, ship, bpf).await
+}
+
+#[cfg(not(target_os = "linux"))]
+async fn run(_: &str, _: Option<PathBuf>, _: Option<ship::ShipConfig>, _: Option<PathBuf>) -> Result<()> {
+    anyhow::bail!("live collection needs Linux; this build only supports `offsets`")
+}
+
+fn node_name() -> String {
+    std::fs::read_to_string("/proc/sys/kernel/hostname")
+        .ok()
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| "unknown".into())
+}

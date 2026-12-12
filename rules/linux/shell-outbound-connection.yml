@@ -1,0 +1,15 @@
+id: shell-outbound-tcp-connection
+title: Shell opened an outbound TCP connection
+description: >
+  A shell process itself started a TCP connection. Shells do not talk to the network on their own;
+  this is what bash /dev/tcp redirection does, and it is the core of the classic bash reverse shell.
+severity: high
+tactic: execution
+techniques: [T1059.004, T1071]
+false_positives:
+  - Health-check scripts that use bash /dev/tcp instead of curl or nc to probe a port.
+summary: "{actor.name} connected to {remote}"
+when:
+  kind: network
+  protocol: tcp
+  actor.name: [sh, bash, dash, zsh, ksh]

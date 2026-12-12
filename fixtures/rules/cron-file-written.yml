@@ -1,0 +1,24 @@
+should_fire:
+  - name: cron.d entry dropped with tee
+    procs: &linux
+      sshd: {path: /usr/sbin/sshd}
+      shell: {path: /bin/bash, cmd: -bash, parent: sshd, uid: 0}
+    events:
+      - exec: {path: /usr/bin/tee, cmd: tee /etc/cron.d/sysupdate}
+      - create: /etc/cron.d/sysupdate
+  - name: root crontab spool written
+    procs: *linux
+    events:
+      - exec: {path: /usr/bin/crontab, cmd: crontab /tmp/c}
+      - write: /var/spool/cron/crontabs/root
+should_not_fire:
+  - name: dpkg installs a daily job
+    procs:
+      dpkg: {path: /usr/bin/dpkg, uid: 0}
+    events:
+      - create: {path: /etc/cron.daily/logrotate, by: dpkg}
+  - name: cron.allow edited
+    procs: *linux
+    events:
+      - exec: {path: /usr/bin/tee, cmd: tee -a /etc/cron.allow}
+      - write: /etc/cron.allow

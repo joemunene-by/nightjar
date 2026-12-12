@@ -1,0 +1,19 @@
+should_fire:
+  - name: attach to sshd from /tmp
+    procs: &linux
+      sshd: {path: /usr/sbin/sshd}
+      shell: {path: /bin/bash, cmd: -bash, parent: sshd, uid: 0}
+    events:
+      - exec: {path: /tmp/inject, args: [./inject]}
+      - access: {target: sshd, access: ptrace_attach}
+  - name: write through /proc/PID/mem
+    procs: *linux
+    events:
+      - exec: {path: /tmp/inject, args: [./inject]}
+      - access: {target: /usr/bin/python3, access: proc_mem}
+should_not_fire:
+  - name: child asking to be traced
+    procs: *linux
+    events:
+      - exec: {path: /usr/bin/strace, cmd: strace ls}
+      - access: {target: /usr/bin/ls, access: ptrace_traceme}

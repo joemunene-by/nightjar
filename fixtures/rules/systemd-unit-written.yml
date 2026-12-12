@@ -1,0 +1,24 @@
+should_fire:
+  - name: system service dropped with tee
+    procs: &linux
+      sshd: {path: /usr/sbin/sshd}
+      shell: {path: /bin/bash, cmd: -bash, parent: sshd, uid: 0}
+    events:
+      - exec: {path: /usr/bin/tee, cmd: tee /etc/systemd/system/kworker.service}
+      - create: /etc/systemd/system/kworker.service
+  - name: user timer in the home directory
+    procs: *linux
+    events:
+      - exec: {path: /bin/cp, cmd: cp /tmp/u.timer /home/bob/.config/systemd/user/update.timer}
+      - create: /home/bob/.config/systemd/user/update.timer
+should_not_fire:
+  - name: dpkg installs a packaged unit
+    procs:
+      dpkg: {path: /usr/bin/dpkg, uid: 0}
+    events:
+      - create: {path: /lib/systemd/system/nginx.service, by: dpkg}
+  - name: journald config edited
+    procs: *linux
+    events:
+      - exec: {path: /usr/bin/tee, cmd: tee /etc/systemd/journald.conf}
+      - write: /etc/systemd/journald.conf

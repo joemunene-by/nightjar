@@ -1,0 +1,20 @@
+should_fire:
+  - name: key appended for a user
+    procs: &linux
+      sshd: {path: /usr/sbin/sshd}
+      shell: {path: /bin/bash, cmd: -bash, parent: sshd}
+    events:
+      - write: {path: /home/bob/.ssh/authorized_keys, by: shell}
+  - name: root authorized_keys2 created
+    procs: *linux
+    events:
+      - create: {path: /root/.ssh/authorized_keys2, by: shell}
+should_not_fire:
+  - name: known_hosts updated
+    procs: *linux
+    events:
+      - write: {path: /home/bob/.ssh/known_hosts, by: shell}
+  - name: backup of authorized_keys
+    procs: *linux
+    events:
+      - write: {path: /home/bob/.ssh/authorized_keys.bak, by: shell}

@@ -1,0 +1,25 @@
+should_fire:
+  - name: setuid copy of a shell
+    procs: &linux
+      sshd: {path: /usr/sbin/sshd}
+      shell: {path: /bin/bash, cmd: -bash, parent: sshd, uid: 0}
+    events:
+      - exec: {path: /bin/chmod, cmd: chmod u+s /tmp/.sh}
+  - name: octal setuid
+    procs: *linux
+    events:
+      - exec: {path: /bin/chmod, cmd: chmod 4755 /usr/local/bin/x}
+should_not_fire:
+  - name: ordinary executable bit
+    procs: *linux
+    events:
+      - exec: {path: /bin/chmod, cmd: chmod 755 /usr/local/bin/x}
+  - name: u+x
+    procs: *linux
+    events:
+      - exec: {path: /bin/chmod, cmd: chmod u+x run.sh}
+  - name: dpkg setting setuid on a packaged helper
+    procs:
+      dpkg: {path: /usr/bin/dpkg, uid: 0}
+    events:
+      - exec: {path: /bin/chmod, cmd: chmod 4755 /usr/lib/dbus-1.0/dbus-daemon-launch-helper, by: dpkg}

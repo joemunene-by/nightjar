@@ -1,0 +1,19 @@
+should_fire:
+  - name: insmod of a module from /tmp
+    procs: &linux
+      sshd: {path: /usr/sbin/sshd}
+      shell: {path: /bin/bash, cmd: -bash, parent: sshd, uid: 0}
+    events:
+      - exec: {path: /usr/sbin/insmod, cmd: insmod /tmp/rk.ko}
+      - persistence: {mechanism: kernel_module, item: rk}
+should_not_fire:
+  - name: udev loading a driver at boot
+    procs:
+      udevd: {path: /usr/lib/systemd/systemd-udevd, uid: 0}
+    events:
+      - persistence: {mechanism: kernel_module, item: snd_hda_intel, by: udevd}
+  - name: a systemd unit, not a module
+    procs: *linux
+    events:
+      - exec: {path: /usr/bin/systemctl, cmd: systemctl enable nginx}
+      - persistence: {mechanism: systemd_unit, item: /etc/systemd/system/multi-user.target.wants/nginx.service}

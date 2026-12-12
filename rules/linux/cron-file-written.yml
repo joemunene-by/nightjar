@@ -1,0 +1,17 @@
+id: cron-file-written
+title: System or user cron table written
+description: >
+  A file under /etc/crontab, /etc/cron.d, the periodic cron folders or /var/spool/cron was created,
+  written or renamed into place. Cron entries are one of the oldest ways to keep code running on a
+  Linux host after a reboot.
+severity: medium
+tactic: persistence
+techniques: [T1053.003]
+false_positives:
+  - Package installs and configuration management that ship cron jobs (logrotate, certbot, Ansible).
+summary: "{actor.name} wrote {path}"
+when:
+  kind: [file_create, file_write, file_rename]
+  path|glob: ['/etc/crontab', '/etc/cron.d/**', '/etc/cron.hourly/**', '/etc/cron.daily/**', '/etc/cron.weekly/**', '/etc/cron.monthly/**', '/var/spool/cron/**']
+  not:
+    actor.name: [dpkg, apt, apt-get, unattended-upgr, rpm, dnf, yum]

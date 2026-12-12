@@ -1,0 +1,19 @@
+should_fire:
+  - name: preload entry written
+    procs: &linux
+      sshd: {path: /usr/sbin/sshd}
+      shell: {path: /bin/bash, cmd: -bash, parent: sshd, uid: 0}
+    events:
+      - exec: {path: /usr/bin/tee, cmd: tee -a /etc/ld.so.preload}
+      - write: /etc/ld.so.preload
+should_not_fire:
+  - name: linker search path drop-in
+    procs: *linux
+    events:
+      - exec: {path: /usr/bin/tee, cmd: tee /etc/ld.so.conf.d/local.conf}
+      - create: /etc/ld.so.conf.d/local.conf
+  - name: ldconfig rebuilding its cache
+    procs: *linux
+    events:
+      - exec: {path: /sbin/ldconfig, cmd: ldconfig}
+      - write: /etc/ld.so.cache

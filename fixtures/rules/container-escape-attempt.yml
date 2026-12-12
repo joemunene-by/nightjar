@@ -1,0 +1,29 @@
+should_fire:
+  - name: nsenter into the namespaces of PID 1
+    procs: &linux
+      sshd: {path: /usr/sbin/sshd}
+      shell: {path: /bin/bash, cmd: -bash, parent: sshd, uid: 0}
+    events:
+      - exec: {path: /usr/bin/nsenter, cmd: nsenter -t 1 -m -u -i -n -p -- bash}
+  - name: privileged container with the host root mounted
+    procs: *linux
+    events:
+      - exec: {path: /usr/bin/docker, cmd: docker run --privileged -v /:/host -it alpine chroot /host}
+  - name: cgroup v1 release_agent written
+    procs: *linux
+    events:
+      - exec: {path: /bin/sh, cmd: sh -c 'echo /cmd > /sys/fs/cgroup/rdma/x/release_agent'}
+      - write: /sys/fs/cgroup/rdma/x/release_agent
+should_not_fire:
+  - name: nsenter into an ordinary container
+    procs: *linux
+    events:
+      - exec: {path: /usr/bin/nsenter, cmd: nsenter -t 4242 -n ip a}
+  - name: container with a data volume
+    procs: *linux
+    events:
+      - exec: {path: /usr/bin/docker, cmd: docker run -v /srv/data:/data alpine ls /data}
+  - name: listing containers
+    procs: *linux
+    events:
+      - exec: {path: /usr/bin/docker, cmd: docker ps}

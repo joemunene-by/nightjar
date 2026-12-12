@@ -1,0 +1,17 @@
+id: setuid-bit-set
+title: Setuid or setgid bit added to a file
+description: >
+  chmod was run to set the setuid or setgid bit. A setuid root copy of a shell or interpreter is a
+  quick way to keep root access after an initial privilege escalation.
+severity: high
+tactic: privilege_escalation
+techniques: [T1548.001]
+false_positives:
+  - Package maintainer scripts and administrators installing tools that need setuid by design.
+summary: "{cmdline}"
+when:
+  kind: exec
+  proc.name: chmod
+  args|re: '^([ugoa]*[+=][rwxXt]*s[rwxXt]*|[2-7][0-7]{3})$'
+  not:
+    parent.name: [dpkg, apt, apt-get, rpm, dnf, yum]

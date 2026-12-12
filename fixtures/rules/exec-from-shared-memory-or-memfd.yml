@@ -1,0 +1,20 @@
+should_fire:
+  - name: miner run from /dev/shm
+    procs: &linux
+      sshd: {path: /usr/sbin/sshd}
+      shell: {path: /bin/bash, cmd: -bash, parent: sshd}
+    events:
+      - exec: {path: /dev/shm/.x/kworker, args: [kworker]}
+  - name: fileless payload from a memfd
+    procs: *linux
+    events:
+      - exec: {path: '/memfd:payload (deleted)', args: [payload]}
+should_not_fire:
+  - name: binary in /usr/local/bin
+    procs: *linux
+    events:
+      - exec: {path: /usr/local/bin/tool, args: [tool]}
+  - name: binary in a home directory
+    procs: *linux
+    events:
+      - exec: {path: /home/bob/bin/tool, args: [tool]}

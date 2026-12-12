@@ -1,0 +1,29 @@
+should_fire:
+  - name: agent frozen with SIGSTOP
+    procs: &linux
+      sshd: {path: /usr/sbin/sshd}
+      shell: {path: /bin/bash, cmd: -bash, parent: sshd, uid: 0}
+    events:
+      - exec: {path: /bin/kill, cmd: kill -STOP 311}
+      - signal: {target: /usr/local/bin/nightjar-agent-linux, signal: 19}
+  - name: agent killed
+    procs: *linux
+    events:
+      - exec: {path: /bin/kill, cmd: kill -9 311}
+      - signal: {target: /usr/local/bin/nightjar-agent-linux, signal: 9}
+should_not_fire:
+  - name: systemd stopping the service
+    procs:
+      systemd: {path: /usr/lib/systemd/systemd, uid: 0}
+    events:
+      - signal: {target: /usr/local/bin/nightjar-agent-linux, signal: 15, by: systemd}
+  - name: SIGHUP to reload
+    procs: *linux
+    events:
+      - exec: {path: /bin/kill, cmd: kill -HUP 311}
+      - signal: {target: /usr/local/bin/nightjar-agent-linux, signal: 1}
+  - name: the macOS agent name on a Linux host
+    procs: *linux
+    events:
+      - exec: {path: /bin/kill, cmd: kill 311}
+      - signal: {target: /usr/local/bin/nightjar-agent, signal: 15}

@@ -1,0 +1,16 @@
+id: kernel-module-loaded
+title: Kernel module loaded by a user process
+description: >
+  A loadable kernel module was inserted. Kernel rootkits and some drivers that disable security
+  tooling arrive this way. Boot-time loads by udev are excluded.
+severity: medium
+tactic: persistence
+techniques: [T1547.006]
+false_positives:
+  - Administrators loading drivers by hand, DKMS rebuilds, VirtualBox or VPN software.
+summary: "{actor.name} loaded kernel module {item}"
+when:
+  kind: persistence
+  mechanism: kernel_module
+  not:
+    actor.name: [systemd-udevd, systemd-modules-load]

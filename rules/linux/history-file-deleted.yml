@@ -1,0 +1,18 @@
+id: shell-history-file-deleted
+title: Shell history file deleted on Linux
+description: >
+  A user's bash, zsh or other shell history file was deleted or renamed away. Intruders remove
+  history to hide the commands they ran; replacing it with a link to /dev/null also starts with a
+  delete.
+severity: medium
+tactic: defense_evasion
+techniques: [T1070.003]
+false_positives:
+  - Users cleaning up history on purpose, or account removal scripts.
+summary: "{actor.name}: {kind} {path}"
+when:
+  any:
+    - kind: file_delete
+      path|glob: ['/home/*/.bash_history', '/home/*/.zsh_history', '/home/*/.history', '/home/*/.sh_history', '/root/.bash_history', '/root/.zsh_history', '/root/.history']
+    - kind: file_rename
+      from|glob: ['/home/*/.bash_history', '/home/*/.zsh_history', '/root/.bash_history', '/root/.zsh_history']

