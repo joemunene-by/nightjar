@@ -8,7 +8,7 @@ tactic: persistence
 techniques: [T1543.001, T1543.004]
 false_positives:
   - Legitimate app installers (Google updater, Zoom, Docker). Check the signing team of the writer.
-summary: "{actor.name} ({actor.team_id}) wrote {path}"
+summary: "{actor.path} wrote {path}"
 when:
   kind: [file_create, file_write, file_rename]
   path|glob: ['/Users/*/Library/LaunchAgents/*.plist', '/Library/LaunchAgents/*.plist', '/Library/LaunchDaemons/*.plist']

@@ -8,7 +8,7 @@ tactic: credential_access
 techniques: [T1110.001, T1548.003]
 false_positives:
   - A user who forgot a recently changed password.
-summary: "{from_user} failed sudo repeatedly"
+summary: "uid {actor.uid} failed sudo repeatedly"
 threshold:
   when:
     kind: privilege_change

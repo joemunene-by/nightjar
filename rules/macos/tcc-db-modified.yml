@@ -1,7 +1,7 @@
 id: tcc-database-modified
 title: Privacy permission database written directly
 description: >
-  A process other than Apple's tccd wrote to a TCC.db file. Editing it directly grants camera,
+  A process other than Apple's tccd wrote to a TCC.db file or its write-ahead log. Editing it directly grants camera,
   microphone, screen or disk access without the user ever seeing a prompt.
 severity: critical
 tactic: defense_evasion
@@ -11,6 +11,6 @@ false_positives:
 summary: "{actor.path} wrote {path}"
 when:
   kind: [file_write, file_create, file_rename]
-  path|endswith: /TCC.db
+  path|endswith: [/TCC.db, /TCC.db-wal, /TCC.db-journal]
   not:
     actor.signing_id: com.apple.tccd

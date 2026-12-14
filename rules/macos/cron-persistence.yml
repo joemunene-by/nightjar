@@ -8,7 +8,7 @@ tactic: persistence
 techniques: [T1053.003]
 false_positives:
   - Developers and admins who still use cron.
-summary: "{actor.name}: {kind} {path}{cmdline}"
+summary: "{actor.path} changed a crontab ({kind} {path})"
 when:
   any:
     - kind: [file_create, file_write, file_rename]

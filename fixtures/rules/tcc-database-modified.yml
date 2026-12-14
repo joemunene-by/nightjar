@@ -3,6 +3,10 @@ should_fire:
     events:
       - exec: sqlite3 "/Users/alice/Library/Application Support/com.apple.TCC/TCC.db" "insert into access values ('kTCCServiceScreenCapture','com.x',0,2,4,1,null,null,0,'UNUSED',null,0,1)"
       - write: /Users/alice/Library/Application Support/com.apple.TCC/TCC.db
+  - name: a direct write lands in the write-ahead log first
+    events:
+      - exec: {path: /tmp/.x/helper, args: [helper]}
+      - write: /Library/Application Support/com.apple.TCC/TCC.db-wal
 should_not_fire:
   - name: tccd updates its own database
     procs:

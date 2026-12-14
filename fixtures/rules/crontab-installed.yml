@@ -2,6 +2,7 @@ should_fire:
   - name: crontab file written directly
     events:
       - create: {path: /private/var/at/tabs/alice, by: shell}
+    summary: changed a crontab (file_create /private/var/at/tabs/alice)
   - name: crontab installed from a file
     events:
       - exec: crontab /tmp/c.txt

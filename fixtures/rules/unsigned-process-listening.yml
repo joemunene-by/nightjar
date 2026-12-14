@@ -3,6 +3,7 @@ should_fire:
     events:
       - exec: {path: /Users/Shared/.svc/bindshell, args: [bindshell], sign: unsigned}
       - network: {direction: listen, local: '0.0.0.0:4444', remote: '0.0.0.0:0'}
+    summary: listening on 0.0.0.0:4444
 should_not_fire:
   - name: locally built dev server on loopback
     events:

@@ -11,7 +11,7 @@ references:
   - https://attack.mitre.org/techniques/T1095/
 false_positives:
   - Developers running servers they compiled locally (cargo, go build and clang produce ad hoc signed binaries) bound to all interfaces.
-summary: "{proc.path} is listening on {local}"
+summary: "{proc.path} is listening on {local_ip}:{local_port}"
 when:
   kind: network
   direction: listen

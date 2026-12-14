@@ -27,6 +27,8 @@ jobs:
       - run: cargo fmt --all --check
       - run: cargo clippy --workspace --all-targets -- -D warnings
       - run: cargo test --workspace
+      - name: Rules doc is up to date
+        run: cargo run -q -p nightjar-detect --bin nightjar-rules -- docs rules --out target/rules.md && diff docs/rules.md target/rules.md
 
   linux:
     name: Linux (proto, detect, server)
