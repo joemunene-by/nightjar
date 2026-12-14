@@ -1028,8 +1028,8 @@ fn docs(args: &[String]) -> Result<bool> {
     for t in tactics {
         let group: Vec<&RuleFile> = rules.iter().filter(|r| r.rule.tactic == t).collect();
         md.push_str(&format!("\n## {} ({})\n\n", tactic_title(t), group.len()));
-        md.push_str("| Rule | Title | Severity | Logic | Techniques | False positives |\n");
-        md.push_str("|---|---|---|---|---|---|\n");
+        md.push_str("| Rule | Title | Platform | Severity | Logic | Techniques | False positives |\n");
+        md.push_str("|---|---|---|---|---|---|---|\n");
         for rf in group {
             let r = &rf.rule;
             let logic = match r.logic {
@@ -1038,9 +1038,19 @@ fn docs(args: &[String]) -> Result<bool> {
                 Logic::Threshold { .. } => "threshold",
             };
             let sev = format!("{:?}", r.severity).to_lowercase();
+            let platform = if r.platforms.is_empty() {
+                rf.path
+                    .components()
+                    .map(|c| c.as_os_str().to_string_lossy())
+                    .find(|c| nightjar_detect::rule::PLATFORMS.contains(&c.as_ref()))
+                    .map(|c| c.to_string())
+                    .unwrap_or_else(|| "all".into())
+            } else {
+                r.platforms.join(", ")
+            };
             let techs = r.techniques.iter().map(|t| technique_link(t)).collect::<Vec<_>>().join(", ");
             let fps = r.false_positives.iter().map(|f| cell(f)).collect::<Vec<_>>().join(" ");
-            md.push_str(&format!("| `{}` | {} | {} | {} | {} | {} |\n", r.id, cell(&r.title), sev, logic, techs, fps));
+            md.push_str(&format!("| `{}` | {} | {} | {} | {} | {} | {} |\n", r.id, cell(&r.title), platform, sev, logic, techs, fps));
         }
     }
     match o.flags.get("out").cloned().flatten() {

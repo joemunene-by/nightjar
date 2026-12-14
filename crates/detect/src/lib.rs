@@ -90,6 +90,7 @@ pub struct Engine {
     windows: HashMap<ScopeKey, Window>,
     fired: HashSet<ScopeKey>,
     seen: u64,
+    platforms: HashMap<String, String>,
 }
 
 impl Engine {
@@ -103,6 +104,7 @@ impl Engine {
             windows: HashMap::new(),
             fired: HashSet::new(),
             seen: 0,
+            platforms: HashMap::new(),
         }
     }
 
@@ -112,7 +114,15 @@ impl Engine {
         paths.sort();
         for p in paths {
             let text = std::fs::read_to_string(&p)?;
-            rules.push(Rule::parse(&text).with_context(|| p.display().to_string())?);
+            let mut rule = Rule::parse(&text).with_context(|| p.display().to_string())?;
+            // rules/macos/x.yml applies to macOS hosts unless the rule names its platforms itself.
+            if rule.platforms.is_empty()
+                && let Some(sub) = p.strip_prefix(dir).ok().and_then(|r| r.components().next()).and_then(|c| c.as_os_str().to_str())
+                && rule::PLATFORMS.contains(&sub)
+            {
+                rule.platforms = vec![sub.to_string()];
+            }
+            rules.push(rule);
         }
         let mut ids = HashSet::new();
         for r in &rules {
@@ -123,6 +133,27 @@ impl Engine {
 
     pub fn rules(&self) -> &[Rule] {
         &self.rules
+    }
+
+    /// Records a host's operating system so platform-specific rules only run where they apply.
+    /// Accepts strings like `macos`, `macOS 15.2` or `Linux 6.8`. A host whose system is not
+    /// recognised is checked against every rule, so a new client never silently loses coverage.
+    pub fn set_platform(&mut self, host: &str, os: &str) {
+        let word = os.split_whitespace().next().unwrap_or("").to_ascii_lowercase();
+        let platform = match word.as_str() {
+            "macos" | "darwin" | "osx" | "mac" => Some("macos"),
+            "linux" => Some("linux"),
+            _ => None,
+        };
+        match platform {
+            Some(p) if self.platforms.get(host).map(String::as_str) != Some(p) => {
+                self.platforms.insert(host.to_string(), p.to_string());
+            }
+            Some(_) => {}
+            None => {
+                self.platforms.remove(host);
+            }
+        }
     }
 
     fn remember(&mut self, host: &str, mut info: ProcInfo) {
@@ -197,8 +228,16 @@ impl Engine {
         }
         let ctx = Ctx { ev, subject, actor, parent, ancestors };
 
+        let os = self.platforms.get(&ev.host).cloned();
         let mut out = Vec::new();
         for i in 0..self.rules.len() {
+            let p = &self.rules[i].platforms;
+            if let Some(os) = &os
+                && !p.is_empty()
+                && !p.contains(os)
+            {
+                continue;
+            }
             if let Some(a) = self.eval_rule(i, &ctx, event_id) {
                 out.push(a);
             }
@@ -415,6 +454,9 @@ fn walk(dir: &Path) -> Result<Vec<std::path::PathBuf>> {
     for e in std::fs::read_dir(dir).with_context(|| format!("reading {}", dir.display()))? {
         let p = e?.path();
         if p.is_dir() {
+            if p.file_name().is_some_and(|n| n == "fixtures") {
+                continue;
+            }
             out.extend(walk(&p)?);
         } else if p.extension().is_some_and(|x| x == "yml" || x == "yaml") {
             out.push(p);

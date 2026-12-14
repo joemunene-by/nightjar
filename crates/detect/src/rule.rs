@@ -30,6 +30,9 @@ struct RuleSpec {
     references: Vec<String>,
     #[serde(default)]
     false_positives: Vec<String>,
+    /// Operating systems the rule applies to (`macos`, `linux`); empty means all.
+    #[serde(default)]
+    platforms: Vec<String>,
     summary: String,
     when: Option<Y>,
     sequence: Option<SeqSpec>,
@@ -82,6 +85,7 @@ pub struct Rule {
     pub techniques: Vec<String>,
     pub references: Vec<String>,
     pub false_positives: Vec<String>,
+    pub platforms: Vec<String>,
     pub summary: String,
     pub logic: Logic,
 }
@@ -136,6 +140,9 @@ fn compile(s: RuleSpec) -> Result<Rule> {
     if !s.id.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-') {
         bail!("id must be lowercase words joined by hyphens");
     }
+    if let Some(p) = s.platforms.iter().find(|p| !PLATFORMS.contains(&p.as_str())) {
+        bail!("unknown platform {p}; expected one of {}", PLATFORMS.join(", "));
+    }
     let logic = match (s.when, s.sequence, s.threshold) {
         (Some(w), None, None) => Logic::Single(matcher(&w)?),
         (None, Some(q), None) => {
@@ -162,11 +169,13 @@ fn compile(s: RuleSpec) -> Result<Rule> {
         techniques: s.techniques,
         references: s.references,
         false_positives: s.false_positives,
+        platforms: s.platforms,
         summary: s.summary,
         logic,
     })
 }
 
+pub const PLATFORMS: [&str; 2] = ["macos", "linux"];
 const MAX_WINDOW_SECS: u64 = 30 * 24 * 3600;
 /// Longer values are cut before a regex runs, so one huge argument cannot stall the engine.
 const MAX_HAYSTACK: usize = 64 * 1024;

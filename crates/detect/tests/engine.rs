@@ -287,3 +287,34 @@ fn spotlight_renaming_in_bulk_is_not_ransomware() {
     }
     assert!(f.alerts.is_empty(), "{:?}", f.ids());
 }
+
+#[test]
+fn rules_only_run_on_their_own_platform() {
+    let mut eng = Engine::load_dir(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../../rules")).unwrap();
+    let mac = eng.rules().iter().find(|r| r.id == "unsigned-exec-from-temp-or-hidden").unwrap();
+    assert_eq!(mac.platforms, ["macos"]);
+    assert!(eng.rules().iter().filter(|r| r.platforms == ["linux"]).count() >= 13);
+
+    let sh = shell();
+    let mut payload = p(900, 2, "/tmp/.x/payload", Some(&sh));
+    payload.signing = Signing::default();
+    let run = |eng: &mut Engine, host: &str, id: i64| -> Vec<String> {
+        let ev = Event {
+            host: host.into(),
+            seq: id as u64,
+            time: DateTime::<Utc>::from_timestamp(1_766_000_000 + id, 0).unwrap(),
+            actor: sh.clone(),
+            body: Body::Exec { target: payload.clone(), args: vec!["payload".into()], cwd: Some("/tmp".into()), script: None },
+        };
+        eng.evaluate(&ev, id, &()).into_iter().map(|a| a.rule).collect()
+    };
+    eng.set_platform("box", "linux");
+    let linux = run(&mut eng, "box", 1);
+    assert!(!linux.iter().any(|r| r == "unsigned-exec-from-temp-or-hidden"), "Linux has no signing data: {linux:?}");
+    eng.set_platform("mac", "macOS 15.2");
+    let mac = run(&mut eng, "mac", 2);
+    assert!(mac.iter().any(|r| r == "unsigned-exec-from-temp-or-hidden"), "{mac:?}");
+    eng.set_platform("odd", "plan9");
+    let unknown = run(&mut eng, "odd", 3);
+    assert!(unknown.iter().any(|r| r == "unsigned-exec-from-temp-or-hidden"), "unknown systems get every rule: {unknown:?}");
+}

@@ -113,6 +113,7 @@ async fn ingest(State(s): State<Arc<AppState>>, headers: HeaderMap, Json(mut bat
     let mut store = s.store.lock().unwrap();
     let res = store.ingest(&batch)?;
     let mut engine = s.engine.lock().unwrap();
+    engine.set_platform(&batch.host, &batch.os);
     let mut correlator = s.correlator.lock().unwrap();
     let mut raised = 0;
     for (id, ev) in &res.accepted {
