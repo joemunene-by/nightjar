@@ -35,6 +35,7 @@ pub fn router(state: Arc<AppState>) -> Router {
         .route("/api/v1/hunt", post(hunt))
         .route("/api/v1/search", get(search))
         .route("/api/v1/incidents", get(incidents))
+        .route("/api/v1/storage", get(storage))
         .route("/api/v1/incidents/{id}", get(incident_detail))
         .layer(RequestDecompressionLayer::new())
         .with_state(state)
@@ -358,6 +359,11 @@ async fn action_result(
         ResultOutcome::NotDelivered => Err(ApiError::Conflict("action has not been delivered".into())),
         ResultOutcome::AlreadyRecorded => Err(ApiError::Conflict("result already recorded".into())),
     }
+}
+
+async fn storage(State(s): State<Arc<AppState>>, headers: HeaderMap) -> ApiResult<crate::retention::Stats> {
+    require(&headers, &s.admin_token)?;
+    read_only(&s, crate::retention::stats).await
 }
 
 #[cfg(test)]

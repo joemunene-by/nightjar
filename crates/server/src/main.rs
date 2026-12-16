@@ -1,6 +1,7 @@
 mod api;
 mod hunt;
 mod incidents;
+mod retention;
 mod store;
 
 use std::net::SocketAddr;
@@ -22,6 +23,15 @@ struct Cli {
     /// Built web console (console/dist) served at /; skipped when the folder is missing.
     #[arg(long, default_value = "console/dist")]
     console: PathBuf,
+    /// Delete events older than this many days; 0 keeps everything. Alerted events are kept.
+    #[arg(long, default_value_t = 30)]
+    retention_days: u32,
+    #[arg(long, default_value_t = 60)]
+    retention_interval_mins: u64,
+    /// Rewrite the database once so deleted space is returned to the disk, then exit. Run it with
+    /// the server stopped; it needs about twice the database size free.
+    #[arg(long)]
+    compact: bool,
 }
 
 #[tokio::main]
@@ -31,6 +41,13 @@ async fn main() -> Result<()> {
         .with_ansi(std::io::IsTerminal::is_terminal(&std::io::stderr()))
         .init();
     let cli = Cli::parse();
+    if cli.compact {
+        let conn = rusqlite::Connection::open(&cli.db)?;
+        retention::convert_to_incremental(&conn)?;
+        let s = retention::stats(&conn)?;
+        println!("{}", serde_json::to_string_pretty(&s)?);
+        return Ok(());
+    }
     let agent_token = std::env::var("NIGHTJAR_AGENT_TOKEN").context("set NIGHTJAR_AGENT_TOKEN")?;
     let admin_token = std::env::var("NIGHTJAR_ADMIN_TOKEN").context("set NIGHTJAR_ADMIN_TOKEN")?;
     anyhow::ensure!(agent_token.len() >= 24 && admin_token.len() >= 24, "tokens must be at least 24 characters");
@@ -49,6 +66,9 @@ async fn main() -> Result<()> {
         agent_token,
         admin_token,
     });
+    if cli.retention_days > 0 {
+        spawn_retention(cli.db.clone(), cli.retention_days, cli.retention_interval_mins);
+    }
     let app = with_console(api::router(state), &cli.console).layer(tower_http::trace::TraceLayer::new_for_http());
     let listener = tokio::net::TcpListener::bind(cli.listen).await?;
     tracing::info!(addr = %cli.listen, db = %cli.db.display(), "listening");
@@ -63,6 +83,29 @@ async fn main() -> Result<()> {
         })
         .await?;
     Ok(())
+}
+
+/// Runs on its own connection in short batches, so ingest waits at most one batch for the lock.
+fn spawn_retention(db: PathBuf, days: u32, every_mins: u64) {
+    let policy = retention::Policy::days(days);
+    tokio::spawn(async move {
+        let mut tick = tokio::time::interval(std::time::Duration::from_secs(every_mins.max(1) * 60));
+        tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+        loop {
+            tick.tick().await;
+            let (db, policy) = (db.clone(), policy.clone());
+            let res = tokio::task::spawn_blocking(move || -> Result<_> {
+                let conn = rusqlite::Connection::open(&db)?;
+                retention::run_pass(&conn, &policy, chrono::Utc::now())
+            })
+            .await;
+            match res {
+                Ok(Ok(p)) => tracing::info!(events = p.events, processes = p.processes, pages = p.vacuumed_pages, "retention pass"),
+                Ok(Err(e)) => tracing::warn!(error = %e, "retention pass failed"),
+                Err(e) => tracing::warn!(error = %e, "retention task panicked"),
+            }
+        }
+    });
 }
 
 /// Unknown /api paths stay JSON 404s; every other path falls back to the console's index.html
