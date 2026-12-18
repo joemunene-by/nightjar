@@ -358,6 +358,9 @@ impl Store {
             let mut keys = vec![proc.key.clone()];
             let mut prev = proc.exec_from.clone();
             while let Some(k) = prev {
+                if keys.contains(&k) || keys.len() > 64 {
+                    break;
+                }
                 prev = self.process(host, &k)?.and_then(|p| p.exec_from);
                 keys.push(k);
             }
@@ -561,6 +564,21 @@ fn upsert(tx: &rusqlite::Transaction, host: &str, p: &Process) -> Result<()> {
 fn apply_to_process_table(tx: &rusqlite::Transaction, host: &str, ev: &Event) -> Result<()> {
     upsert(tx, host, &ev.actor)?;
     match &ev.body {
+        // Linux keeps the key across exec, so the new image replaces the row instead of linking to it.
+        Body::Exec { target, args, cwd, .. } if target.key == ev.actor.key => {
+            tx.prepare_cached(
+                "UPDATE processes SET path = ?3, args = ?4, cwd = ?5, uid = ?6, euid = ?7 WHERE host = ?1 AND key = ?2",
+            )?
+            .execute(params![
+                host,
+                target.key.0,
+                target.path,
+                serde_json::to_string(args)?,
+                cwd,
+                target.uid,
+                target.euid
+            ])?;
+        }
         Body::Exec { target, args, cwd, .. } => {
             upsert(tx, host, target)?;
             tx.prepare_cached("UPDATE processes SET args = ?3, cwd = ?4, exec_from = ?5, started = ?6 WHERE host = ?1 AND key = ?2")?
@@ -703,6 +721,23 @@ mod tests {
         let from_leaf = st.tree("mac-1", "603.2", 1).unwrap().unwrap();
         let chain: Vec<_> = from_leaf.ancestors.iter().map(|p| p.key.as_str()).collect();
         assert_eq!(chain, vec!["500.1", "600.2", "602.2"], "ancestors are the images that launched the leaf");
+    }
+
+    #[test]
+    fn exec_that_keeps_its_key_updates_the_row_in_place() {
+        let mut st = Store::memory().unwrap();
+        let mut s = Script::new("linux-1");
+        let bash = proc(700, 9, "/usr/bin/bash", Some((1, 1)));
+        let child = proc(701, 9, "/usr/bin/bash", Some((700, 9)));
+        let img = proc(701, 9, "/usr/bin/curl", Some((700, 9)));
+        s.push(&bash, Body::Fork { child: child.clone() });
+        s.push(&child, Body::Exec { target: img, args: vec!["curl".into(), "-s".into()], cwd: None, script: None });
+        st.ingest(&s.batch("a")).unwrap();
+
+        let row = st.process("linux-1", "701.9").unwrap().unwrap();
+        assert_eq!((row.path.as_str(), row.exec_from, row.replaced_by), ("/usr/bin/curl", None, None));
+        let t = st.tree("linux-1", "700.9", 4).unwrap().unwrap();
+        assert_eq!(names(&t.root), "bash(curl)");
     }
 
     #[test]
