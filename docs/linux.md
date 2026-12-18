@@ -111,12 +111,51 @@ Each `step` line names the rule it should raise. The steps write only comment-on
 and remove them again, connect only to a closed port on 127.0.0.1, and unload the kernel module
 they load (`dummy` by default, change it with `NJ_SIM_MODULE`).
 
+## Checked on a real kernel
+
+On Linux Mint 22 (kernel 6.8.0-38-generic, Ubuntu 24.04 base, Intel Celeron N4100, 4 GB of memory).
+
+Read from the running kernel on 18 December 2026:
+
+- All six kprobe targets exist in `/proc/kallsyms`: `filp_flush`, `filp_close`, `security_path_mknod`, `security_path_rename`, `security_path_unlink`, `security_ptrace_access_check`.
+- The `sock:inet_sock_set_state` field offsets in `/sys/kernel/tracing/events/.../format` match the ones the collector uses: oldstate 16, newstate 20, sport 24, dport 26, family 28, protocol 30, saddr 32, daddr 36, saddr_v6 40, daddr_v6 56.
+- The `argv` offset is 24 for `sys_enter_execve` and 32 for `sys_enter_execveat`, as the collector assumes.
+- `CONFIG_BPF_SYSCALL`, `CONFIG_BPF_JIT`, `CONFIG_BPF_EVENTS`, `CONFIG_KPROBES`, `CONFIG_FTRACE_SYSCALLS` and `CONFIG_DEBUG_INFO_BTF` are all enabled, and `/sys/kernel/btf/vmlinux` is present.
+- The `dummy` module used by the simulation has no dependencies.
+
+Run live on 19 December 2026, with the server and collector built in release mode on that machine:
+
+- The verifier accepts all 13 programs and every probe attaches.
+- `sim/linux.sh` followed by `sim/check.py`:
+
+```
+16/16 techniques detected exactly once, 0 unexpected, 0 from other activity
+```
+
+- Exit statuses arrive as recorded: 0 and 1 for normal exits, 137 for a process killed by
+  SIGKILL and 143 for SIGTERM.
+- The collector stops cleanly on SIGINT and SIGTERM and flushes what it holds.
+
+The first live run found four faults that synthetic tests could not:
+
+- The dentry walk kept a running component count, which multiplied the states the verifier
+  tracked until it stopped at its one million instruction limit. Each iteration now writes the
+  slot of its own index, and a mount crossing leaves its slot empty for the reader to skip.
+- Because Linux keeps the process key across exec, the server stored each exec as a link from a
+  process to itself, and the next process tree request for it never returned. Such an exec now
+  updates the process row in place, and the tree walk stops on any repeated key.
+- The three OS-neutral rules (`sudoers-modified`, `decoded-payload-to-interpreter`,
+  `reverse-shell-command-line`) live in `rules/macos` and so ran on macOS hosts only. They now
+  list both platforms.
+- The collector created a new SIGINT listener on every loop pass and could miss Ctrl-C under
+  load. It now holds one for the whole run.
+
 ## Limits
 
 - Arguments longer than 383 bytes are cut, and only the first 24 are kept.
 - `file_write` reports a close of a file that was opened for writing, whether or not anything
   was written.
-- Paths deeper than 20 components, or with a component over 63 bytes, are truncated; a
+- Paths deeper than 24 components (mount crossings count as one each), or with a component over 63 bytes, are truncated; a
   truncated path starts with `<truncated>`.
 - Inbound accepted TCP connections are not reported; outbound connects and listens are.
 - chmod and chown are seen only as the commands that run them, not as syscalls, so a setuid bit
