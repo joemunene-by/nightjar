@@ -2,7 +2,7 @@
 //! must stay `no_std` and `repr(C)`.
 
 pub const NAME_LEN: usize = 64;
-pub const PATH_PARTS: usize = 20;
+pub const PATH_PARTS: usize = 24;
 pub const STR_LEN: usize = 256;
 pub const ARG_LEN: usize = 384;
 pub const MAX_ARGS: usize = 24;

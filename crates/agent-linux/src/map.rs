@@ -61,9 +61,10 @@ pub fn cstr(b: &[u8]) -> String {
 pub fn join_path(p: &KPath) -> String {
     let n = (p.depth as usize).min(PATH_PARTS);
     let mut out = String::new();
-    for part in p.parts[..n].iter().rev() {
+    // An empty slot is where the kernel walk crossed a mount point.
+    for part in p.parts[..n].iter().rev().map(|b| cstr(b)).filter(|s| !s.is_empty()) {
         out.push('/');
-        out.push_str(&cstr(part));
+        out.push_str(&part);
     }
     if out.is_empty() {
         out.push('/');
@@ -504,6 +505,11 @@ mod tests {
         let mut k = kpath("/a/b");
         k.truncated = 1;
         assert_eq!(join_path(&k), "<truncated>/a/b");
+        let mut m = kpath("/home/me/f");
+        m.parts.copy_within(1..3, 2);
+        m.parts[1] = [0; NAME_LEN];
+        m.depth = 4;
+        assert_eq!(join_path(&m), "/home/me/f", "an empty slot marks a mount crossing");
         assert_eq!(resolve("/tmp/w", "../x/./y"), "/tmp/x/y");
         assert_eq!(resolve("/", "/usr//bin/sh"), "/usr/bin/sh");
     }

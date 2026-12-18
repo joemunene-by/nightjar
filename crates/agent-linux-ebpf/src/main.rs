@@ -109,17 +109,21 @@ unsafe fn read_str(dst: *mut u8, len: usize, src: u64) {
 }
 
 /// Walks dentry parents up to the root of the global mount tree, crossing mount points, and
-/// records each component name. The reader joins them in reverse.
+/// records each component name. The reader joins them in reverse. Every iteration writes the slot
+/// of its own index (empty for a mount crossing) so the verifier sees one state per iteration;
+/// a running component count multiplied the states past its instruction limit.
 #[inline(always)]
 unsafe fn walk(out: *mut KPath, vfsmnt: u64, dentry: u64) {
     let mut vfsmnt = vfsmnt;
     let mut dentry = dentry;
     let mut mnt = vfsmnt - off!(mount_mnt);
-    let mut n: usize = 0;
+    let mut depth = PATH_PARTS as u32;
     let mut truncated: u32 = 1;
     let parts = unsafe { addr_of_mut!((*out).parts) as *mut u8 };
-    for _ in 0..PATH_PARTS + 8 {
+    for i in 0..PATH_PARTS {
+        let slot = unsafe { parts.add(i * NAME_LEN) };
         if dentry == 0 || vfsmnt == 0 {
+            depth = i as u32;
             truncated = 0;
             break;
         }
@@ -128,24 +132,22 @@ unsafe fn walk(out: *mut KPath, vfsmnt: u64, dentry: u64) {
         if dentry == root || dentry == parent {
             let up = ptr(mnt + off!(mount_parent));
             if dentry != root || up == mnt || up == 0 {
+                depth = i as u32;
                 truncated = 0;
                 break;
             }
             dentry = ptr(mnt + off!(mount_mountpoint));
             mnt = up;
             vfsmnt = mnt + off!(mount_mnt);
+            unsafe { *slot = 0 };
             continue;
         }
-        if n >= PATH_PARTS {
-            break;
-        }
         let name = ptr(dentry + off!(dentry_name) + off!(qstr_name));
-        unsafe { read_str(parts.add(n * NAME_LEN), NAME_LEN, name) };
-        n += 1;
+        unsafe { read_str(slot, NAME_LEN, name) };
         dentry = parent;
     }
     unsafe {
-        (*out).depth = n as u32;
+        (*out).depth = depth;
         (*out).truncated = truncated;
     }
 }
