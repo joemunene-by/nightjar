@@ -18,3 +18,7 @@ tokio = { version = "1", features = ["macros", "rt-multi-thread", "process", "io
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 nightjar-proto = { path = "crates/proto" }
+
+# The hostile-input tests put time limits on the regex and YAML crates, which are far slower unoptimised.
+[profile.dev.package."*"]
+opt-level = 2
