@@ -147,6 +147,10 @@ pub async fn run(host: &str, out: Option<PathBuf>, ship: Option<ship::ShipConfig
     let own = std::process::id() as i32;
     let mut mapper = Mapper::new(host.to_string(), boot_epoch_ns(), LiveProc);
     let mut term = signal(SignalKind::terminate())?;
+    // Created once: a fresh ctrl_c() per iteration misses a SIGINT that lands between polls, and
+    // the ring buffer keeps this loop busy.
+    let ctrl_c = tokio::signal::ctrl_c();
+    tokio::pin!(ctrl_c);
     let mut seq = 0u64;
     let mut batch = Vec::new();
     tracing::info!(host, "collecting");
@@ -168,7 +172,7 @@ pub async fn run(host: &str, out: Option<PathBuf>, ship: Option<ship::ShipConfig
                     sink.send(ev).await?;
                 }
             }
-            _ = tokio::signal::ctrl_c() => break,
+            _ = &mut ctrl_c => break,
             _ = term.recv() => break,
         }
     }
