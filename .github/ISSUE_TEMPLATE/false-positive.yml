@@ -1,0 +1,38 @@
+name: False positive
+description: A rule raised an alert on harmless activity.
+labels: ["false-positive"]
+body:
+  - type: input
+    id: rule
+    attributes:
+      label: Rule id
+      description: The `rule` field of the alert, for example `download-then-execute`.
+    validations:
+      required: true
+  - type: textarea
+    id: activity
+    attributes:
+      label: What was really happening
+      description: The program or task that triggered it and why it is harmless.
+    validations:
+      required: true
+  - type: textarea
+    id: alert
+    attributes:
+      label: Alert and events
+      description: The alert summary and the matching events from the API or console. Remove user names, host names, tokens and anything else private.
+      render: json
+    validations:
+      required: true
+  - type: textarea
+    id: tuning
+    attributes:
+      label: Suggested tuning
+      description: Optional. A narrower condition or exclusion that would keep the detection but drop this case.
+  - type: input
+    id: version
+    attributes:
+      label: Nightjar commit and macOS version
+      placeholder: "a1b2c3d, macOS 26.2"
+    validations:
+      required: true

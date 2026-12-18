@@ -1,0 +1,42 @@
+name: Detection gap
+description: A technique ran on a monitored Mac and no rule fired.
+labels: ["detection-gap"]
+body:
+  - type: markdown
+    attributes:
+      value: If the problem is a flaw in Nightjar itself (a crash, an authentication bypass, a response action that can be misdirected), report it privately as described in SECURITY.md instead.
+  - type: input
+    id: technique
+    attributes:
+      label: ATT&CK technique
+      placeholder: "T1543.001 Launch Agent"
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How to reproduce
+      description: The exact commands. A harmless version that could become a step in sim/macos.sh is ideal.
+      render: shell
+    validations:
+      required: true
+  - type: textarea
+    id: telemetry
+    attributes:
+      label: Telemetry seen
+      description: The events the agent recorded for those commands, if any. A missing event points at the agent; events with no alert point at the rules.
+      render: json
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected alert
+      description: Which existing rule should have fired, or what a new rule should match. Include harmless activity that looks similar, so the rule can avoid it.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Nightjar commit and macOS version
+      placeholder: "a1b2c3d, macOS 26.2"
+    validations:
+      required: true
