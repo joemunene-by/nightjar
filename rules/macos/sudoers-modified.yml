@@ -6,6 +6,7 @@ description: >
 severity: high
 tactic: privilege_escalation
 techniques: [T1548.003]
+platforms: [macos, linux]
 false_positives:
   - Configuration management (Ansible, Jamf) applying policy.
 summary: "{actor.path} wrote {path}"

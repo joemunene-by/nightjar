@@ -15,7 +15,7 @@ Logic: single matches one event, sequence links ordered events inside a time win
 | `interpreter-fetch-and-exec` | Script interpreter one-liner downloads and runs code | macos | high | single | [T1059.006](https://attack.mitre.org/techniques/T1059/006/), [T1059.007](https://attack.mitre.org/techniques/T1059/007/), [T1105](https://attack.mitre.org/techniques/T1105/) | Bootstrap one-liners copied from project documentation that fetch and eval an installer. |
 | `launchctl-load-from-unusual-path` | launchctl loaded a plist from a temporary or user document folder | macos | high | single | [T1569.001](https://attack.mitre.org/techniques/T1569/001/), [T1543.001](https://attack.mitre.org/techniques/T1543/001/) | Developers testing a launchd job from a working copy before installing it. |
 | `osascript-jxa-objc-bridge` | JavaScript for Automation calling native APIs through the ObjC bridge | macos | high | single | [T1059.007](https://attack.mitre.org/techniques/T1059/007/), [T1106](https://attack.mitre.org/techniques/T1106/) | Power users automating apps with JXA that reaches into Cocoa (clipboard or file managers). |
-| `reverse-shell-command-line` | Reverse shell command line | macos | critical | single | [T1059.004](https://attack.mitre.org/techniques/T1059/004/), [T1059.006](https://attack.mitre.org/techniques/T1059/006/) | Penetration tests and CTF practice on the machine. |
+| `reverse-shell-command-line` | Reverse shell command line | macos, linux | critical | single | [T1059.004](https://attack.mitre.org/techniques/T1059/004/), [T1059.006](https://attack.mitre.org/techniques/T1059/006/) | Penetration tests and CTF practice on the machine. |
 | `shell-outbound-tcp-connection` | Shell opened an outbound TCP connection | linux | high | single | [T1059.004](https://attack.mitre.org/techniques/T1059/004/), [T1071](https://attack.mitre.org/techniques/T1071/) | Health-check scripts that use bash /dev/tcp instead of curl or nc to probe a port. |
 
 ## Persistence (12)
@@ -42,13 +42,13 @@ Logic: single matches one event, sequence links ordered events inside a time win
 | `container-escape-attempt` | Container escape technique used | linux | high | single | [T1611](https://attack.mitre.org/techniques/T1611/) | Administrators debugging the host from a privileged toolbox container. |
 | `setuid-bit-set` | Setuid or setgid bit added to a file | linux | high | single | [T1548.001](https://attack.mitre.org/techniques/T1548/001/) | Package maintainer scripts and administrators installing tools that need setuid by design. |
 | `sudo-password-from-stdin` | sudo reading its password from standard input | macos | medium | single | [T1548.003](https://attack.mitre.org/techniques/T1548/003/) | Automation scripts that keep the user's password and pipe it into sudo -S. |
-| `sudoers-modified` | Sudo configuration changed | macos | high | single | [T1548.003](https://attack.mitre.org/techniques/T1548/003/) | Configuration management (Ansible, Jamf) applying policy. |
+| `sudoers-modified` | Sudo configuration changed | macos, linux | high | single | [T1548.003](https://attack.mitre.org/techniques/T1548/003/) | Configuration management (Ansible, Jamf) applying policy. |
 
 ## Defense evasion (20)
 
 | Rule | Title | Platform | Severity | Logic | Techniques | False positives |
 |---|---|---|---|---|---|---|
-| `decoded-payload-to-interpreter` | Base64 payload decoded and run | macos | high | single | [T1140](https://attack.mitre.org/techniques/T1140/), [T1059.004](https://attack.mitre.org/techniques/T1059/004/) | Rare; some installers embed small decoded snippets. |
+| `decoded-payload-to-interpreter` | Base64 payload decoded and run | macos, linux | high | single | [T1140](https://attack.mitre.org/techniques/T1140/), [T1059.004](https://attack.mitre.org/techniques/T1059/004/) | Rare; some installers embed small decoded snippets. |
 | `dyld-insert-libraries-injection` | Library injected with DYLD_INSERT_LIBRARIES | macos | high | single | [T1574.006](https://attack.mitre.org/techniques/T1574/006/) | Developers loading their own interposing libraries while debugging; libgmalloc and Xcode sanitizer runtimes are excluded. |
 | `edr-agent-tampering-linux` | Nightjar Linux agent signalled to stop | linux | high | single | [T1562.001](https://attack.mitre.org/techniques/T1562/001/) | An administrator stopping the agent by hand or through systemd. |
 | `edr-sensor-tampering` | Attempt to kill the security sensor | macos | critical | single | [T1562.001](https://attack.mitre.org/techniques/T1562/001/) | An administrator stopping the agent for maintenance. |

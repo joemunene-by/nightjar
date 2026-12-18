@@ -6,6 +6,7 @@ description: >
 severity: critical
 tactic: execution
 techniques: [T1059.004, T1059.006]
+platforms: [macos, linux]
 false_positives:
   - Penetration tests and CTF practice on the machine.
 summary: "{parent.name} ran: {cmdline}"

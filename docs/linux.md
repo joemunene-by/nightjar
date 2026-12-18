@@ -125,3 +125,6 @@ they load (`dummy` by default, change it with `NJ_SIM_MODULE`).
   visible; `/etc/ld.so.preload` writes are.
 - Response actions from the server (kill, quarantine, isolate) are received and logged but not
   carried out yet.
+- Rules in `rules/macos` run on macOS hosts only unless they list `platforms: [macos, linux]`.
+  `sudoers-modified`, `decoded-payload-to-interpreter` and `reverse-shell-command-line` do, because
+  they match on paths and command lines that mean the same on both.

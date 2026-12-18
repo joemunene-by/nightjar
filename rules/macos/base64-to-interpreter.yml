@@ -6,6 +6,7 @@ description: >
 severity: high
 tactic: defense_evasion
 techniques: [T1140, T1059.004]
+platforms: [macos, linux]
 false_positives:
   - Rare; some installers embed small decoded snippets.
 summary: "{cmdline}"
