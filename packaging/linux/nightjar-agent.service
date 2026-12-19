@@ -1,0 +1,13 @@
+[Unit]
+Description=Nightjar EDR agent
+Documentation=https://github.com/joemunene-by/nightjar/blob/main/docs/linux.md
+After=network.target nightjar-isolation.service
+
+[Service]
+EnvironmentFile=/etc/nightjar/agent.env
+ExecStart=/usr/local/bin/nightjar-agent-linux run --server ${NIGHTJAR_SERVER}
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

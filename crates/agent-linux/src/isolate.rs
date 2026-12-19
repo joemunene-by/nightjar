@@ -1,7 +1,8 @@
 //! Cuts the host off from everything but the Nightjar server, using one nftables table of its own.
 
-use std::io::Write;
+use std::io::{Read, Write};
 use std::net::IpAddr;
+use std::os::unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt};
 use std::path::Path;
 use std::process::{Command, Stdio};
 use std::time::Duration;
@@ -15,8 +16,9 @@ const RESOLV_CONFS: &[&str] = &["/etc/resolv.conf", "/run/systemd/resolve/resolv
 const RESET: &str = "table inet nightjar\ndelete table inet nightjar\n";
 
 /// Loads the rules, then proves the server still answers. If it does not, the previous rules come
-/// back, because a host that cannot hear from the server could never be released.
-pub fn isolate(server_url: &str, allow: &[String], dry_run: bool) -> Result<String> {
+/// back, because a host that cannot hear from the server could never be released. The rules are
+/// kept in `saved` so that a restart does not end the isolation.
+pub fn isolate(server_url: &str, allow: &[String], dry_run: bool, saved: &Path) -> Result<String> {
     let url = reqwest::Url::parse(server_url).context("bad server url")?;
     let host = url.host_str().context("server url has no host")?;
     let port = url.port_or_known_default().context("server url has no port")?;
@@ -43,15 +45,64 @@ pub fn isolate(server_url: &str, allow: &[String], dry_run: bool) -> Result<Stri
         return Err(e.context("not isolated: the server did not answer through the new rules, so they were undone"));
     }
     let ips = server.iter().map(ToString::to_string).collect::<Vec<_>>().join(", ");
-    Ok(format!("isolated: table inet nightjar loaded, server {ips} port {port} reachable"))
+    let lasting = match save(saved, &rules) {
+        Ok(()) => String::new(),
+        Err(e) => format!("; this will NOT survive a restart: {e:#}"),
+    };
+    Ok(format!("isolated: table inet nightjar loaded, server {ips} port {port} reachable{lasting}"))
 }
 
-pub fn release(dry_run: bool) -> Result<String> {
+pub fn release(dry_run: bool, saved: &Path) -> Result<String> {
     if dry_run {
         bail!("dry run: release not performed");
     }
+    match std::fs::remove_file(saved) {
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
+            return Err(e).with_context(|| format!("removing {}, which would isolate the host again at boot", saved.display()));
+        }
+        _ => {}
+    }
     nft(&["-f", "-"], RESET)?;
     Ok("released: table inet nightjar removed".into())
+}
+
+/// Loads the saved rules again after a restart. Returns false when the host was not isolated. The
+/// server is not checked, because at boot the network is not up yet.
+pub fn restore(saved: &Path) -> Result<bool> {
+    let file = std::fs::OpenOptions::new().read(true).custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK).open(saved);
+    let mut file = match file {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(false),
+        f => f.with_context(|| format!("opening {}", saved.display()))?,
+    };
+    let meta = file.metadata()?;
+    // SAFETY: geteuid has no preconditions.
+    let me = unsafe { libc::geteuid() };
+    ensure!(
+        meta.is_file() && meta.uid() == me && meta.mode() & 0o022 == 0,
+        "{} is not a file that only the agent's user can write; not loading it",
+        saved.display()
+    );
+    let mut rules = String::new();
+    file.read_to_string(&mut rules)?;
+    nft(&["-f", "-"], &rules)?;
+    Ok(true)
+}
+
+fn save(path: &Path, rules: &str) -> Result<()> {
+    let dir = path.parent().context("no parent folder")?;
+    std::fs::DirBuilder::new().recursive(true).mode(0o700).create(dir)?;
+    let tmp = path.with_extension(format!("{}.tmp", uuid::Uuid::new_v4()));
+    let written = (|| {
+        let mut f = std::fs::OpenOptions::new().write(true).create_new(true).mode(0o600).open(&tmp)?;
+        f.write_all(rules.as_bytes())?;
+        f.sync_all()?;
+        std::fs::rename(&tmp, path)?;
+        std::fs::File::open(dir)?.sync_all()
+    })();
+    if written.is_err() {
+        let _ = std::fs::remove_file(&tmp);
+    }
+    written.with_context(|| format!("saving {}", path.display()))
 }
 
 /// Every chain drops by default, and a drop is final in nftables, so no other table can let the
@@ -176,9 +227,30 @@ mod tests {
     #[test]
     fn bad_input_is_refused_before_any_rule_is_touched() {
         let msg = |r: Result<String>| format!("{:#}", r.unwrap_err());
-        assert!(msg(isolate("http://127.0.0.1:9", &["10.0.0.1; flush ruleset".into()], false)).contains("bad allow address"));
-        assert!(msg(isolate("127.0.0.1", &[], false)).contains("bad server url"));
-        assert!(msg(release(true)).contains("dry run"));
+        let none = Path::new("/nonexistent/isolation.nft");
+        assert!(msg(isolate("http://127.0.0.1:9", &["10.0.0.1; flush ruleset".into()], false, none)).contains("bad allow address"));
+        assert!(msg(isolate("127.0.0.1", &[], false, none)).contains("bad server url"));
+        assert!(msg(release(true, none)).contains("dry run"));
+    }
+
+    #[test]
+    fn saved_rules_others_could_have_written_are_not_loaded() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = std::env::temp_dir().join(format!("nj-isolate-{}", uuid::Uuid::new_v4()));
+        let path = dir.join("isolation.nft");
+        assert!(!restore(&path).unwrap(), "nothing saved means not isolated");
+        save(&path, "first").unwrap();
+        save(&path, "second").unwrap();
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), "second");
+        assert_eq!(path.metadata().unwrap().mode() & 0o777, 0o600);
+        assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 1, "no temporary files are left");
+
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o620)).unwrap();
+        assert!(format!("{:#}", restore(&path).unwrap_err()).contains("not loading"));
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600)).unwrap();
+        std::os::unix::fs::symlink(&path, dir.join("link")).unwrap();
+        assert!(restore(&dir.join("link")).is_err());
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     /// Changes the firewall, so it runs only in a private network namespace:
@@ -188,7 +260,12 @@ mod tests {
     async fn isolation_loads_rolls_back_and_releases() {
         assert!(std::fs::read_to_string("/proc/net/route").unwrap().lines().count() <= 1, "this namespace has real routes");
         let list = || nft(&["list", "table", "inet", "nightjar"], "");
-        let run = |url: String, dry: bool| async move { tokio::task::spawn_blocking(move || isolate(&url, &[], dry)).await.unwrap() };
+        let dir = std::env::temp_dir().join(format!("nj-isolate-{}", uuid::Uuid::new_v4()));
+        let saved = dir.join("isolation.nft");
+        let run = |url: String, dry: bool| {
+            let saved = saved.clone();
+            async move { tokio::task::spawn_blocking(move || isolate(&url, &[], dry, &saved)).await.unwrap() }
+        };
         let server = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let up = format!("http://{}", server.local_addr().unwrap());
         tokio::spawn(async move {
@@ -205,6 +282,7 @@ mod tests {
         assert!(list().is_err(), "a dry run loads nothing");
         assert!(format!("{:#}", run(down.clone(), false).await.unwrap_err()).contains("not isolated"));
         assert!(!list().unwrap_or_default().contains("chain"), "a failed isolation leaves no rules");
+        assert!(!saved.exists(), "a failed isolation is not restored at boot");
 
         run(up.clone(), false).await.unwrap();
         let first = list().unwrap();
@@ -213,8 +291,14 @@ mod tests {
         assert!(run(down, false).await.is_err());
         assert_eq!(list().unwrap(), first, "a failed change keeps the host isolated as before");
 
-        release(false).unwrap();
+        nft(&["delete", "table", "inet", "nightjar"], "").unwrap();
+        assert!(restore(&saved).unwrap());
+        assert_eq!(list().unwrap(), first, "a restart brings back the same rules");
+
+        release(false, &saved).unwrap();
         assert!(list().is_err());
-        release(false).unwrap();
+        assert!(!restore(&saved).unwrap(), "a released host stays released");
+        release(false, &saved).unwrap();
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 }

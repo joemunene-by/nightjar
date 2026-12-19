@@ -17,6 +17,8 @@ use crate::isolate;
 use crate::report::Reporter;
 
 const STATE_DIR: &str = "/var/lib/nightjar";
+/// Named in packaging/linux/nightjar-isolation.service too.
+const ISOLATION_FILE: &str = "isolation.nft";
 const PROTECTED_PREFIXES: &[&str] =
     &["/usr", "/bin", "/sbin", "/lib", "/lib32", "/lib64", "/libx32", "/boot", "/proc", "/sys", "/dev", STATE_DIR];
 /// Losing one of these locks everyone out or stops the machine from booting. The rest of /etc
@@ -35,6 +37,11 @@ const PROTECTED_ETC: &[&str] = &[
 ];
 const EXIT_WAIT_MS: i32 = 2000;
 const PF_KTHREAD: u64 = 0x0020_0000;
+
+/// Isolation set before the last restart, if any. Returns whether the host is isolated.
+pub fn restore_isolation() -> Result<bool> {
+    isolate::restore(&Path::new(STATE_DIR).join(ISOLATION_FILE))
+}
 
 pub struct Responder {
     own_pid: i32,
@@ -71,11 +78,11 @@ impl Responder {
             Action::QuarantineFile { path, .. } => self.quarantine(Path::new(path)),
             Action::IsolateHost { allow, .. } => {
                 let _one = self.firewall.lock().unwrap_or_else(|e| e.into_inner());
-                isolate::isolate(&self.server_url, allow, self.isolate_dry_run)
+                isolate::isolate(&self.server_url, allow, self.isolate_dry_run, &self.state_dir.join(ISOLATION_FILE))
             }
             Action::ReleaseHost { .. } => {
                 let _one = self.firewall.lock().unwrap_or_else(|e| e.into_inner());
-                isolate::release(self.isolate_dry_run)
+                isolate::release(self.isolate_dry_run, &self.state_dir.join(ISOLATION_FILE))
             }
         }
     }
