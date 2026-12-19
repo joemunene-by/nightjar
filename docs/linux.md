@@ -116,6 +116,11 @@ journalctl -u nightjar-agent -f
 
 `nightjar-isolation` does nothing unless the host was isolated when it went down.
 
+Checked with a real restart on 19 December 2026 (Linux Mint 22, kernel 6.8.0-155, Wi-Fi through
+NetworkManager). The rules were loaded 12.339 s after boot, 3 ms before `network-pre.target` and
+0.77 s before NetworkManager started. The laptop joined the network with the internet still
+blocked, the server still showed it as isolated, and a release brought the connection back.
+
 ## Response
 
 The agent carries out these actions and reports each result to the server:
