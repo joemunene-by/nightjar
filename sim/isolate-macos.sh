@@ -6,7 +6,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 JOB=io.github.joemunene-by.nightjar.isolation
 TEST=$(cargo test -p nightjar-agent --no-run --message-format=json |
-    python3 -c 'import json,sys; print(next(m["executable"] for m in map(json.loads, sys.stdin) if m.get("executable") and m.get("profile",{}).get("test") and m["target"]["name"]=="nightjar-agent"))')
+    python3 -c 'import json,sys; print([m["executable"] for m in map(json.loads, sys.stdin) if m.get("executable") and m.get("profile",{}).get("test") and m["target"]["name"]=="nightjar-agent"][0])')
 export NIGHTJAR_AGENT_TOKEN=$(openssl rand -hex 16)
 sudo --preserve-env=NIGHTJAR_AGENT_TOKEN packaging/macos/install.sh --server https://api.github.com --no-load >/dev/null
 sudo launchctl bootstrap system "/Library/LaunchDaemons/$JOB.plist"
