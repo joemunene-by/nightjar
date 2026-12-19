@@ -62,7 +62,7 @@ Ubuntu, Debian, Fedora and RHEL 8.2+). `nightjar-agent-linux offsets` prints wha
 
 ## Build
 
-The BPF side needs a nightly toolchain with `rust-src` and
+The agent needs Rust 1.98 or later. The BPF side needs a nightly toolchain with `rust-src` and
 [bpf-linker](https://github.com/aya-rs/bpf-linker). On an arm64 Linux box or VM (on Intel, use
 `bpf-linker-x86_64-unknown-linux-musl.tar.zst` instead):
 
