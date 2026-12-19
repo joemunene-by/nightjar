@@ -98,6 +98,24 @@ Without `--server` the agent prints NDJSON to stdout (or `--out FILE`), which is
 way to see what it collects. Undeliverable batches wait in `--spool`
 (default `/var/lib/nightjar/spool`).
 
+## Install with systemd
+
+After building the agent (above), on the machine to protect:
+
+```sh
+sudo install -m 0755 crates/agent-linux/target/release/nightjar-agent-linux /usr/local/bin/
+sudo install -d -m 0755 /etc/nightjar
+sudo install -m 0600 packaging/linux/agent.env.example /etc/nightjar/agent.env
+sudoedit /etc/nightjar/agent.env    # server address and agent token
+sudo install -m 0644 packaging/linux/*.service /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable nightjar-isolation
+sudo systemctl enable --now nightjar-agent
+journalctl -u nightjar-agent -f
+```
+
+`nightjar-isolation` does nothing unless the host was isolated when it went down.
+
 ## Response
 
 The agent carries out these actions and reports each result to the server:
@@ -122,7 +140,11 @@ The agent carries out these actions and reports each result to the server:
   validated with `nft -c` before it is loaded. The agent then makes a new request to the server, and
   if no answer comes it puts the previous rules back and reports a failure, so a proxy or a wrong
   address cannot strand the host. Needs the `nft` command. `--isolate-dry-run` validates only.
-- **Release** removes that table. By hand, as root: `nft delete table inet nightjar`.
+  The rules are also saved to `/var/lib/nightjar/isolation.nft`. After a restart
+  `nightjar-isolation.service` loads them before the network comes up, and the agent loads them
+  again when it starts. A saved file that anyone but root could have written is refused.
+- **Release** deletes the saved rules and the table. By hand, as root:
+  `rm /var/lib/nightjar/isolation.nft; nft delete table inet nightjar`.
 
 Actions arrive in the reply to a batch. An agent with no events checks in every 5 seconds, so an
 action on a quiet host does not wait for activity.
@@ -200,14 +222,13 @@ The first live run found four faults that synthetic tests could not:
   set by a program other than `chmod` is missed.
 - The environment of a new process is not collected, so `LD_PRELOAD` passed per process is not
   visible; `/etc/ld.so.preload` writes are.
-- Isolation lasts until it is released or the machine restarts. The rules live in the kernel, so
-  they outlast the agent, but nothing loads them again at boot, and the server goes on showing the
-  host as isolated.
+- Isolation survives a restart only when the units in `packaging/linux` are installed. Someone who
+  can boot the machine from other media, or who has root on it, can still remove it.
 - Isolation filters IP traffic in the agent's own network namespace. Raw packet sockets, and
   containers or virtual machines bridged straight onto the physical network, bypass it, and a
   root user on the host can remove the table.
-- When the server is given by name, its addresses are looked up once, at isolation. If they change
-  while the host is isolated, the agent loses the server. DNS to the host's resolvers also stays
+- When the server is given by name, its addresses are looked up once, at isolation. If they, or the
+  host's resolvers, change while the host is isolated, the agent loses the server. DNS to the host's resolvers also stays
   open. Use an IP address for the server to avoid both.
 - Quarantine uses the host's view of a path. Events from inside a container carry the container's
   own paths, so a path taken from such an event can name a different file on the host.

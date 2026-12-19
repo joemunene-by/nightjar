@@ -125,6 +125,13 @@ pub async fn run(
     bpf: Option<PathBuf>,
     isolate_dry_run: bool,
 ) -> Result<()> {
+    if ship.is_some() && !isolate_dry_run {
+        match respond::restore_isolation() {
+            Ok(true) => tracing::warn!("this host is isolated; its rules were loaded again"),
+            Ok(false) => {}
+            Err(e) => tracing::error!("this host should be isolated but its rules could not be loaded: {e:#}"),
+        }
+    }
     let mut ebpf = load(bpf)?;
     let ring = RingBuf::try_from(ebpf.take_map("EVENTS").context("EVENTS map missing")?)?;
     // SAFETY: the ring buffer owns its map fd and keeps it open until it is dropped with `ring`.

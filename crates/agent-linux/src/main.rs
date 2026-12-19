@@ -54,6 +54,8 @@ enum Cmd {
         #[arg(long)]
         isolate_dry_run: bool,
     },
+    /// Load the isolation rules saved before a restart, if any. Run at boot, before the network.
+    RestoreIsolation,
     /// Print the kernel struct offsets read from BTF, for checking a new kernel.
     Offsets {
         #[arg(long, default_value = "/sys/kernel/btf/vmlinux")]
@@ -75,6 +77,7 @@ async fn main() -> Result<()> {
             println!("{:#?}", btf::Btf::parse(&raw)?.offsets()?);
             Ok(())
         }
+        Cmd::RestoreIsolation => restore_isolation(),
         Cmd::Run { out, server, token, spool, bpf, isolate_dry_run } => {
             let ship = match server {
                 Some(url) => Some(ship::ShipConfig {
@@ -100,6 +103,19 @@ async fn run(host: &str, out: Option<PathBuf>, ship: Option<ship::ShipConfig>, b
 #[cfg(not(target_os = "linux"))]
 async fn run(_: &str, _: Option<PathBuf>, _: Option<ship::ShipConfig>, _: Option<PathBuf>, _: bool) -> Result<()> {
     anyhow::bail!("live collection needs Linux; this build only supports `offsets`")
+}
+
+#[cfg(target_os = "linux")]
+fn restore_isolation() -> Result<()> {
+    if respond::restore_isolation()? {
+        tracing::warn!("this host is isolated; its rules were loaded again");
+    }
+    Ok(())
+}
+
+#[cfg(not(target_os = "linux"))]
+fn restore_isolation() -> Result<()> {
+    anyhow::bail!("restore-isolation needs Linux")
 }
 
 fn node_name() -> String {

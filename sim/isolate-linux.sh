@@ -5,6 +5,10 @@
 set -euo pipefail
 [ "$EUID" -eq 0 ] || { echo "run as root"; exit 1; }
 cd "$(dirname "$0")/.."
+SAVED=/var/lib/nightjar/isolation.nft
+UNIT=nightjar-isolation.service
+[ ! -e $SAVED ] || { echo "$SAVED exists: this machine is isolated for real"; exit 1; }
+[ ! -e /etc/systemd/system/$UNIT ] || { echo "$UNIT is installed here; use a disposable machine"; exit 1; }
 W=$(mktemp -d)
 export NIGHTJAR_AGENT_TOKEN=$(openssl rand -hex 16) NIGHTJAR_ADMIN_TOKEN=$(openssl rand -hex 16)
 H=nj-host-$$ O=nj-out-$$ B=nj-box-$$
@@ -12,7 +16,9 @@ cleanup() {
     kill $(jobs -p) 2>/dev/null || true
     wait 2>/dev/null || true
     for n in $H $O $B; do ip netns del "$n" 2>/dev/null || true; done
-    rm -rf "$W"
+    systemctl stop $UNIT 2>/dev/null || true
+    rm -rf "$W" $SAVED /run/systemd/system/$UNIT /run/systemd/system/$UNIT.d
+    systemctl daemon-reload
 }
 trap cleanup EXIT
 for n in $H $O $B; do ip netns add "$n"; ip -n "$n" link set lo up; done
@@ -32,13 +38,17 @@ in_ns $H nft 'table inet other { chain keep { type filter hook input priority 0;
 URL=http://10.77.0.1:8749
 in_ns $O ./target/release/nightjar-server --listen 10.77.0.1:8749 --db "$W/nj.db" --rules rules --console /nonexistent >"$W/server.log" 2>&1 &
 AGENT=./crates/agent-linux/target/release/nightjar-agent-linux
-in_ns $H $AGENT run --host direct --server $URL --spool "$W/spool1" >"$W/agent.log" 2>&1 &
+# The real boot unit, moved into the private namespace so it cannot isolate this machine.
+mkdir -p /run/systemd/system/$UNIT.d
+cp packaging/linux/$UNIT /run/systemd/system/
+printf '[Service]\nNetworkNamespacePath=/run/netns/%s\nExecStart=\nExecStart=%s restore-isolation\n' $H "$(realpath $AGENT)" >/run/systemd/system/$UNIT.d/test.conf
+systemctl daemon-reload
 # Reaches the server only through a relay on another address, which isolation has to notice.
 in_ns $H env http_proxy=http://10.77.0.3:3128 $AGENT run --host proxied --server $URL --spool "$W/spool2" >"$W/proxied.log" 2>&1 &
-python3 - "$URL" $H $O $B <<'PY' || { tail -n 20 "$W"/*.log; exit 1; }
-import ctypes, json, os, socket, subprocess, sys, threading, time, urllib.request
+python3 - "$URL" $H $O $B $AGENT "$W" <<'PY' || { tail -n 20 "$W"/*.log; exit 1; }
+import atexit, ctypes, json, os, socket, subprocess, sys, threading, time, urllib.request
 
-url, HOST, OUT, BOX = sys.argv[1:]
+url, HOST, OUT, BOX, AGENT, work = sys.argv[1:]
 libc = ctypes.CDLL(None, use_errno=True)
 CLONE_NEWNET = 0x40000000
 failed = 0
@@ -205,6 +215,33 @@ def exec_key(marker):
     return next((e["target"]["key"] for e in rows if marker in e["args"]), None)
 
 
+STARTED = 0
+
+
+def starts():
+    return open(f"{work}/agent.log").read().count("collecting")
+
+
+def start_agent():
+    global STARTED
+    STARTED += 1
+    log = open(f"{work}/agent.log", "a")
+    p = subprocess.Popen(["nsenter", f"--net=/run/netns/{HOST}", AGENT, "run", "--host", "direct", "--server", url, "--spool", f"{work}/spool1"], stdout=log, stderr=log)
+    atexit.register(p.kill)
+    return p
+
+
+def in_host(*cmd):
+    return subprocess.run(["nsenter", f"--net=/run/netns/{HOST}", *cmd], capture_output=True, text=True)
+
+
+def boot_unit():
+    """Returns systemd's word for whether the unit ran or was skipped."""
+    subprocess.run(["systemctl", "restart", "nightjar-isolation.service"], check=True)
+    return subprocess.run(["systemctl", "is-active", "nightjar-isolation.service"], capture_output=True, text=True).stdout.strip()
+
+
+agent = start_agent()
 until("both agents", lambda: {h["name"] for h in api("GET", "/api/v1/hosts")} >= {"direct", "proxied"})
 for name, probe in PROBES.items():
     check(f"before: {name} works", probe())
@@ -229,10 +266,34 @@ check("isolated: events still reach the server", True)
 ok, msg = act("direct", {"action": "kill_process", "key": key})
 check("isolated: kill still works", ok and child.wait(5) == -9, msg)
 
+agent.kill()
+agent.wait()
+check("agent killed: the host stays isolated", not PROBES["host to attacker, IPv4"]())
+in_host("nft", "delete", "table", "inet", "nightjar").check_returncode()
+check("rules lost, as in a reboot: the host is open", PROBES["host to attacker, IPv4"]())
+state = boot_unit()
+for name, probe in PROBES.items():
+    check(f"boot unit, agent not started: {name} is blocked", not probe())
+check("boot unit ran", state == "active", state)
+in_host("nft", "delete", "table", "inet", "nightjar").check_returncode()
+agent = start_agent()
+marker = f"nj-restarted-{os.getpid()}"
+until("the restarted agent", lambda: starts() == STARTED)
+check("agent alone also restores isolation", not PROBES["host to attacker, IPv4"]())
+subprocess.run(["bash", "-c", ":", marker], check=True)
+until("an event from the restarted agent", lambda: exec_key(marker))
+check("restarted: events reach the server and it shows the host isolated", flag("direct"))
+
 ok, msg = act("direct", {"action": "release_host"})
 check("release", ok and not flag("direct"), msg)
 for name, probe in PROBES.items():
     check(f"released: {name} works", probe())
+state = boot_unit()
+agent.kill()
+agent.wait()
+agent = start_agent()
+until("the agent after release", lambda: starts() == STARTED)
+check("a restart after release does not isolate again", state == "inactive" and PROBES["host to attacker, IPv4"](), f"boot unit {state}")
 check("other firewall tables are untouched", other_table() == others and "dport 4444" in others)
 sys.exit(1 if failed else 0)
 PY

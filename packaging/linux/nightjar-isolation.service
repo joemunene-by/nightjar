@@ -1,0 +1,19 @@
+[Unit]
+Description=Restore Nightjar host isolation before the network starts
+Documentation=https://github.com/joemunene-by/nightjar/blob/main/docs/linux.md
+DefaultDependencies=no
+ConditionPathExists=/var/lib/nightjar/isolation.nft
+RequiresMountsFor=/var/lib/nightjar /usr/local/bin
+# nftables.service may flush every table when it loads its own rules.
+After=local-fs.target nftables.service
+Before=network-pre.target shutdown.target
+Wants=network-pre.target
+Conflicts=shutdown.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/bin/nightjar-agent-linux restore-isolation
+
+[Install]
+WantedBy=sysinit.target
