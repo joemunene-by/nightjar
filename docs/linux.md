@@ -100,7 +100,7 @@ way to see what it collects. Undeliverable batches wait in `--spool`
 
 ## Response
 
-The agent carries out two actions and reports each result to the server:
+The agent carries out these actions and reports each result to the server:
 
 - **Kill** opens a pidfd for the process, checks that the start time in `/proc/PID/stat` matches
   the one in the process key, then sends SIGKILL through the pidfd. A pid that was reused can
@@ -115,11 +115,21 @@ The agent carries out two actions and reports each result to the server:
   special files, the agent's own files, `/usr`, `/bin`, `/sbin`, `/lib*`, `/boot`, `/proc`, `/sys`, `/dev`
   (except `/dev/shm`), and the files in `/etc` that logins and booting depend on. A process that
   is already running from the file keeps running, so kill it as well.
+- **Isolate** loads one nftables table, `inet nightjar`, that drops everything in, out and forwarded
+  (containers included) except loopback, DHCP, IPv6 neighbour discovery, the server's address and
+  port, and DNS when the server is given by name. Open connections are cut too. Other firewall
+  tables are left as they are, and can still block traffic but not let it back in. The ruleset is
+  validated with `nft -c` before it is loaded. The agent then makes a new request to the server, and
+  if no answer comes it puts the previous rules back and reports a failure, so a proxy or a wrong
+  address cannot strand the host. Needs the `nft` command. `--isolate-dry-run` validates only.
+- **Release** removes that table. By hand, as root: `nft delete table inet nightjar`.
 
 Actions arrive in the reply to a batch. An agent with no events checks in every 5 seconds, so an
 action on a quiet host does not wait for activity.
 
-`sudo bash sim/respond-linux.sh` checks both end to end with decoys, including the refusals.
+`sudo bash sim/respond-linux.sh` checks kill and quarantine end to end with decoys, including the
+refusals. `sudo bash sim/isolate-linux.sh` checks isolation between private network namespaces, so
+the machine's own network is never touched.
 
 ## Simulation
 
@@ -190,7 +200,15 @@ The first live run found four faults that synthetic tests could not:
   set by a program other than `chmod` is missed.
 - The environment of a new process is not collected, so `LD_PRELOAD` passed per process is not
   visible; `/etc/ld.so.preload` writes are.
-- Host isolation is not built for Linux yet; the agent reports such an action as refused.
+- Isolation lasts until it is released or the machine restarts. The rules live in the kernel, so
+  they outlast the agent, but nothing loads them again at boot, and the server goes on showing the
+  host as isolated.
+- Isolation filters IP traffic in the agent's own network namespace. Raw packet sockets, and
+  containers or virtual machines bridged straight onto the physical network, bypass it, and a
+  root user on the host can remove the table.
+- When the server is given by name, its addresses are looked up once, at isolation. If they change
+  while the host is isolated, the agent loses the server. DNS to the host's resolvers also stays
+  open. Use an IP address for the server to avoid both.
 - Quarantine uses the host's view of a path. Events from inside a container carry the container's
   own paths, so a path taken from such an event can name a different file on the host.
 - Rules in `rules/macos` run on macOS hosts only unless they list `platforms: [macos, linux]`.
