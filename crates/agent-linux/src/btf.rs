@@ -140,10 +140,10 @@ impl Btf {
     fn find(&self, id: usize, member: &str, base: u32) -> Option<u32> {
         for m in &self.types[id].members {
             if m.name == 0 {
-                if let Some(inner) = self.resolve(m.ty) {
-                    if let Some(o) = self.find(inner, member, base + m.bit_offset) {
-                        return Some(o);
-                    }
+                if let Some(inner) = self.resolve(m.ty)
+                    && let Some(o) = self.find(inner, member, base + m.bit_offset)
+                {
+                    return Some(o);
                 }
             } else if self.name(m.name) == member {
                 return Some(base + m.bit_offset);
@@ -259,7 +259,7 @@ mod tests {
         let inner = b.strukt("", KIND_STRUCT, false, &[("si_signo", int, 0), ("si_errno", int, 32), ("si_code", int, 64)]);
         let td = b.head("", 8, 0, false, inner);
         b.strukt("kernel_siginfo", KIND_STRUCT, false, &[("", td, 0)]);
-        b.strukt("flags", KIND_STRUCT, true, &[("a", int, (3 << 24) | 5), ("b", int, (0 << 24) | 64)]);
+        b.strukt("flags", KIND_STRUCT, true, &[("a", int, (3 << 24) | 5), ("b", int, 64)]);
         let btf = Btf::parse(&b.finish()).unwrap();
         assert_eq!(btf.offset("qstr", "name").unwrap(), 8);
         assert_eq!(btf.offset("qstr", "hash_len").unwrap(), 0);

@@ -98,6 +98,29 @@ Without `--server` the agent prints NDJSON to stdout (or `--out FILE`), which is
 way to see what it collects. Undeliverable batches wait in `--spool`
 (default `/var/lib/nightjar/spool`).
 
+## Response
+
+The agent carries out two actions and reports each result to the server:
+
+- **Kill** opens a pidfd for the process, checks that the start time in `/proc/PID/stat` matches
+  the one in the process key, then sends SIGKILL through the pidfd. A pid that was reused can
+  never be hit. The agent waits up to 2 seconds and reports whether the process really exited. It
+  refuses pid 1, itself and kernel threads. The key survives exec on Linux, so a target that has
+  since run another program is still killed.
+- **Quarantine** moves one regular file into `/var/lib/nightjar/quarantine`, named by its SHA-256,
+  with all permissions removed and a JSON record of its path, owner and mode. It works through a
+  descriptor of the parent folder, so a folder or file swapped during the move cannot redirect it.
+  A file on another filesystem (such as `/dev/shm`) or with other hard links is copied and then
+  unlinked; other hard links are left alone and counted in the result. It refuses symlinks, folders,
+  special files, the agent's own files, `/usr`, `/bin`, `/sbin`, `/lib*`, `/boot`, `/proc`, `/sys`, `/dev`
+  (except `/dev/shm`), and the files in `/etc` that logins and booting depend on. A process that
+  is already running from the file keeps running, so kill it as well.
+
+Actions arrive in the reply to a batch. An agent with no events checks in every 5 seconds, so an
+action on a quiet host does not wait for activity.
+
+`sudo bash sim/respond-linux.sh` checks both end to end with decoys, including the refusals.
+
 ## Simulation
 
 Inside a throwaway VM, with the server and agent running:
@@ -162,8 +185,9 @@ The first live run found four faults that synthetic tests could not:
   set by a program other than `chmod` is missed.
 - The environment of a new process is not collected, so `LD_PRELOAD` passed per process is not
   visible; `/etc/ld.so.preload` writes are.
-- Response actions from the server (kill, quarantine, isolate) are received and logged but not
-  carried out yet.
+- Host isolation is not built for Linux yet; the agent reports such an action as refused.
+- Quarantine uses the host's view of a path. Events from inside a container carry the container's
+  own paths, so a path taken from such an event can name a different file on the host.
 - Rules in `rules/macos` run on macOS hosts only unless they list `platforms: [macos, linux]`.
   `sudoers-modified`, `decoded-payload-to-interpreter` and `reverse-shell-command-line` do, because
   they match on paths and command lines that mean the same on both.

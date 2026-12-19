@@ -755,6 +755,7 @@ dependencies = [
  "nightjar-detect",
  "nightjar-proto",
  "reqwest",
+ "ring",
  "serde",
  "serde_json",
  "tokio",

@@ -12,7 +12,7 @@ use tokio::signal::unix::{SignalKind, signal};
 
 use crate::map::{LiveProc, Mapper};
 use crate::wire::Offsets;
-use crate::{btf, ship};
+use crate::{btf, respond, ship};
 
 #[derive(Clone, Copy)]
 #[repr(transparent)]
@@ -129,11 +129,13 @@ pub async fn run(host: &str, out: Option<PathBuf>, ship: Option<ship::ShipConfig
         (Some(cfg), _) => {
             let (tx, rx) = tokio::sync::mpsc::channel(20_000);
             let (atx, mut arx) = tokio::sync::mpsc::channel(64);
+            let responder = std::sync::Arc::new(respond::Responder::new(&cfg.url, cfg.token.clone(), cfg.spool.clone())?);
             let shipper = ship::Shipper::new(cfg)?;
             shipper_task = Some(tokio::spawn(shipper.run(rx, atx)));
             tokio::spawn(async move {
                 while let Some(a) = arx.recv().await {
-                    tracing::warn!(?a, "response action received but not yet supported by the Linux agent");
+                    tracing::info!(id = a.id(), action = a.name(), "response action received");
+                    tokio::spawn(responder.clone().handle(a));
                 }
             });
             Sink::Server(tx)
@@ -160,11 +162,11 @@ pub async fn run(host: &str, out: Option<PathBuf>, ship: Option<ship::ShipConfig
                 let mut guard = guard?;
                 let rb = guard.get_inner_mut();
                 while let Some(item) = rb.next() {
-                    if let Some(ev) = mapper.map(&item, seq) {
-                        if ev.actor.pid != own {
-                            batch.push(ev);
-                            seq += 1;
-                        }
+                    if let Some(ev) = mapper.map(&item, seq)
+                        && ev.actor.pid != own
+                    {
+                        batch.push(ev);
+                        seq += 1;
                     }
                 }
                 guard.clear_ready();

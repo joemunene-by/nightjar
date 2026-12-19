@@ -4,6 +4,11 @@ mod detect_tests;
 #[cfg(target_os = "linux")]
 mod live;
 mod map;
+#[cfg(target_os = "linux")]
+#[path = "../../agent/src/report.rs"]
+mod report;
+#[cfg(target_os = "linux")]
+mod respond;
 #[allow(dead_code)]
 #[path = "../../agent/src/ship.rs"]
 mod ship;
