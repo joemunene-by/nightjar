@@ -17,7 +17,7 @@ use tokio::io::{AsyncBufReadExt, BufReader};
 use tokio::process::Command;
 
 #[derive(Parser)]
-#[command(name = "nightjar-agent", about = "Nightjar endpoint telemetry agent")]
+#[command(name = "nightjar-agent", version, about = "Nightjar endpoint telemetry agent")]
 struct Cli {
     /// Host name stamped on every event. Defaults to the machine's node name.
     #[arg(long, global = true)]

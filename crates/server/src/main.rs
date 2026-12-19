@@ -12,7 +12,7 @@ use anyhow::{Context, Result};
 use clap::Parser;
 
 #[derive(Parser)]
-#[command(name = "nightjar-server", about = "Nightjar ingest, storage and detection server")]
+#[command(name = "nightjar-server", version, about = "Nightjar ingest, storage and detection server")]
 struct Cli {
     #[arg(long, default_value = "127.0.0.1:8740")]
     listen: SocketAddr,
