@@ -2,6 +2,7 @@
 name = "nightjar-agent-linux"
 version = "0.1.0"
 edition = "2024"
+rust-version = "1.98"
 license = "Apache-2.0"
 publish = false
 
@@ -26,6 +27,7 @@ uuid = { version = "1", features = ["v4"] }
 [target.'cfg(target_os = "linux")'.dependencies]
 aya = { version = "0.16", default-features = false }
 libc = "0.2"
+ring = "0.17"
 
 # Kept out of the root workspace so a macOS `cargo build` never needs the BPF toolchain.
 [workspace]

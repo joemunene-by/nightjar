@@ -186,7 +186,7 @@ impl<S: ProcSource> Mapper<S> {
                 self.argv.insert(a.hdr.tid, a.args[..n].iter().map(|s| cstr(s)).collect());
                 return None;
             }
-            K_EXEC => return Some(self.exec(raw, seq)?),
+            K_EXEC => return self.exec(raw, seq),
             K_FORK => {
                 let f: ForkEv = read(raw)?;
                 let parent = self.known(&f.hdr.task);

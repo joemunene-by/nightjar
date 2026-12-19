@@ -3,13 +3,17 @@
 
 use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result, bail};
 use flate2::Compression;
 use flate2::write::GzEncoder;
 use nightjar_proto::{Action, Batch, Event, IngestReply};
 use tokio::sync::mpsc;
+
+/// Response actions arrive in the reply to a batch, so a host with nothing to report still
+/// contacts the server this often.
+const CHECK_IN: Duration = Duration::from_secs(5);
 
 pub struct ShipConfig {
     pub url: String,
@@ -25,6 +29,7 @@ pub struct Shipper {
     client: reqwest::Client,
     session: String,
     pending: Vec<Event>,
+    last_contact: Option<Instant>,
     pub delivered: u64,
 }
 
@@ -35,7 +40,7 @@ impl Shipper {
             .timeout(Duration::from_secs(15))
             .user_agent(concat!("nightjar-agent/", env!("CARGO_PKG_VERSION")))
             .build()?;
-        Ok(Self { cfg, client, session: uuid::Uuid::new_v4().to_string(), pending: Vec::new(), delivered: 0 })
+        Ok(Self { cfg, client, session: uuid::Uuid::new_v4().to_string(), pending: Vec::new(), last_contact: None, delivered: 0 })
     }
 
     pub async fn run(mut self, mut rx: mpsc::Receiver<Event>, actions: mpsc::Sender<Action>) -> Result<()> {
@@ -56,6 +61,9 @@ impl Shipper {
                 },
                 _ = tick.tick() => {
                     self.flush(&actions).await;
+                    if self.last_contact.is_none_or(|t| t.elapsed() >= CHECK_IN) {
+                        self.check_in(&actions).await;
+                    }
                 }
             }
         }
@@ -66,13 +74,8 @@ impl Shipper {
         if self.pending.is_empty() {
             return;
         }
-        let batch = Batch {
-            host: self.cfg.host.clone(),
-            session: self.session.clone(),
-            os: std::env::consts::OS.into(),
-            agent_version: env!("CARGO_PKG_VERSION").into(),
-            events: std::mem::take(&mut self.pending),
-        };
+        let events = std::mem::take(&mut self.pending);
+        let batch = self.batch(events);
         let body = match gzip(&batch) {
             Ok(b) => b,
             Err(e) => {
@@ -86,7 +89,24 @@ impl Shipper {
         }
     }
 
+    fn batch(&self, events: Vec<Event>) -> Batch {
+        Batch {
+            host: self.cfg.host.clone(),
+            session: self.session.clone(),
+            os: std::env::consts::OS.into(),
+            agent_version: env!("CARGO_PKG_VERSION").into(),
+            events,
+        }
+    }
+
+    async fn check_in(&mut self, actions: &mpsc::Sender<Action>) {
+        if let Ok(body) = gzip(&self.batch(Vec::new())) {
+            let _ = self.post(&body, 0, actions).await;
+        }
+    }
+
     async fn post(&mut self, body: &[u8], n: usize, actions: &mpsc::Sender<Action>) -> Result<()> {
+        self.last_contact = Some(Instant::now());
         let res = self
             .client
             .post(format!("{}/api/v1/ingest", self.cfg.url.trim_end_matches('/')))
@@ -186,5 +206,27 @@ mod tests {
         let left: Vec<_> = spooled(&d).iter().map(|p| p.file_name().unwrap().to_string_lossy().to_string()).collect();
         assert_eq!(left, vec!["003-000000000000.json.gz", "004-000000000000.json.gz"]);
         std::fs::remove_dir_all(&d).unwrap();
+    }
+
+    #[tokio::test]
+    async fn an_idle_agent_checks_in_and_receives_actions() {
+        use std::io::Read;
+        let server = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}", server.local_addr().unwrap());
+        std::thread::spawn(move || {
+            let (mut c, _) = server.accept().unwrap();
+            let _ = c.read(&mut [0u8; 4096]);
+            let body = r#"{"accepted":0,"duplicates":0,"alerts":0,"actions":[{"action":"release_host","id":7}]}"#;
+            write!(c, "HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: {}\r\n\r\n{body}", body.len()).unwrap();
+        });
+        let spool = std::env::temp_dir().join(format!("nj-idle-{}", uuid::Uuid::new_v4()));
+        let cfg = ShipConfig { url, token: "t".into(), host: "h".into(), spool: spool.clone(), max_batch: 10, max_spool_files: 10 };
+        let (_events, rx) = mpsc::channel(1);
+        let (tx, mut actions) = mpsc::channel(1);
+        tokio::spawn(Shipper::new(cfg).unwrap().run(rx, tx));
+        let got = tokio::time::timeout(Duration::from_secs(5), actions.recv()).await.unwrap();
+        assert_eq!(got, Some(Action::ReleaseHost { id: 7 }));
+        assert!(spooled(&spool).is_empty(), "a check-in is never spooled");
+        std::fs::remove_dir_all(&spool).unwrap();
     }
 }
