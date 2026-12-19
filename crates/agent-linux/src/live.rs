@@ -89,15 +89,17 @@ fn embedded(_: &mut EbpfLoader) -> Result<Ebpf> {
     anyhow::bail!("this build has no embedded BPF object; pass --bpf <path to nightjar-ebpf>")
 }
 
-/// Wall-clock time at boot, so boot-relative kernel timestamps can be stamped in UTC.
-fn boot_epoch_ns() -> i128 {
+/// Wall-clock time at boot, so boot-relative kernel timestamps can be stamped in UTC. None when the
+/// thread was interrupted between the readings, which would look like a clock change.
+fn boot_epoch_ns() -> Option<i128> {
     let now = |clock| {
         let mut ts = libc::timespec { tv_sec: 0, tv_nsec: 0 };
         // SAFETY: valid clock id and a properly sized out pointer.
         unsafe { libc::clock_gettime(clock, &mut ts) };
         ts.tv_sec as i128 * 1_000_000_000 + ts.tv_nsec as i128
     };
-    now(libc::CLOCK_REALTIME) - now(libc::CLOCK_BOOTTIME)
+    let (before, wall, after) = (now(libc::CLOCK_BOOTTIME), now(libc::CLOCK_REALTIME), now(libc::CLOCK_BOOTTIME));
+    (after - before < 1_000_000).then_some(wall - before)
 }
 
 enum Sink {
@@ -161,7 +163,8 @@ pub async fn run(
     };
 
     let own = std::process::id() as i32;
-    let mut mapper = Mapper::new(host.to_string(), boot_epoch_ns(), LiveProc);
+    let mut mapper =
+        Mapper::new(host.to_string(), (0..100).find_map(|_| boot_epoch_ns()).context("reading the system clock")?, LiveProc);
     let mut term = signal(SignalKind::terminate())?;
     // Created once: a fresh ctrl_c() per iteration misses a SIGINT that lands between polls, and
     // the ring buffer keeps this loop busy.
@@ -174,6 +177,9 @@ pub async fn run(
         tokio::select! {
             guard = ring.readable_mut() => {
                 let mut guard = guard?;
+                if let Some(shift) = boot_epoch_ns().and_then(|ns| mapper.set_boot_epoch(ns)) {
+                    tracing::warn!(seconds = shift as f64 / 1e9, "the system clock was changed; event times follow it");
+                }
                 let rb = guard.get_inner_mut();
                 while let Some(item) = rb.next() {
                     if let Some(ev) = mapper.map(&item, seq)

@@ -40,6 +40,10 @@ struct Known {
 const PENDING_ARGV_CAP: usize = 4096;
 const TABLE_CAP: usize = 65_536;
 
+/// Smaller shifts are ordinary clock slewing. Following each one would give a process a slightly
+/// different start time in every event.
+const CLOCK_STEP_NS: i128 = 100_000_000;
+
 pub struct Mapper<S: ProcSource> {
     host: String,
     /// Wall-clock time of boot in ns, so boot-relative kernel times become UTC.
@@ -128,6 +132,16 @@ fn read<T>(raw: &[u8]) -> Option<T> {
 impl<S: ProcSource> Mapper<S> {
     pub fn new(host: String, boot_epoch_ns: i128, src: S) -> Self {
         Self { host, boot_epoch_ns, procs: HashMap::new(), argv: HashMap::new(), src }
+    }
+
+    /// Takes a new measurement of the wall-clock time of boot, which moves when the system clock is
+    /// corrected. Returns the shift in ns when it was large enough to apply.
+    pub fn set_boot_epoch(&mut self, ns: i128) -> Option<i128> {
+        let shift = ns - self.boot_epoch_ns;
+        (shift.abs() >= CLOCK_STEP_NS).then(|| {
+            self.boot_epoch_ns = ns;
+            shift
+        })
     }
 
     fn time(&self, boot_ns: u64) -> DateTime<Utc> {
@@ -579,5 +593,19 @@ mod tests {
         assert!(m.map(&[1, 2, 3], 0).is_none());
         let h = hdr(99, task(1, 1, 0, 0, "x"));
         assert!(m.map(&bytes(&h), 0).is_none());
+    }
+
+    #[test]
+    fn event_times_follow_a_clock_change_but_not_small_drift() {
+        let boot = 1_700_000_000_000_000_000;
+        let mut m = mapper(NoProc);
+        let before = m.time(5_000_000_000);
+        assert_eq!(m.set_boot_epoch(boot + 20_000_000), None);
+        assert_eq!(m.time(5_000_000_000), before);
+        let three_hours = 3 * 3600 * 1_000_000_000;
+        assert_eq!(m.set_boot_epoch(boot + three_hours), Some(three_hours));
+        assert_eq!((m.time(5_000_000_000) - before).num_seconds(), 3 * 3600);
+        assert_eq!(m.set_boot_epoch(boot), Some(-three_hours), "and back again");
+        assert_eq!(m.time(5_000_000_000), before);
     }
 }
