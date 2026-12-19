@@ -73,8 +73,9 @@ step container-escape-attempt "nsenter into the namespaces of PID 1 to run true"
 nsenter --target 1 --mount --uts -- true
 
 step edr-agent-tampering-linux "starts a decoy named nightjar-agent-linux and terminates it"
-cp /usr/bin/sleep "$W/nightjar-agent-linux"
-"$W/nightjar-agent-linux" 30 & D=$!
+# A copy of bash, because sleep can be part of a single coreutils binary that refuses other names.
+cp /usr/bin/bash "$W/nightjar-agent-linux"; mkfifo "$W/hold"
+"$W/nightjar-agent-linux" -c 'read -r -t 30 _ <>"$0"' "$W/hold" & D=$!
 sleep 0.5; kill -TERM "$D"; wait "$D" 2>/dev/null
 
 step sudoers-modified "writes a comment-only file in /etc/sudoers.d (rule shared with macOS)"

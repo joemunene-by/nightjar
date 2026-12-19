@@ -60,7 +60,7 @@ jobs:
       - run: cargo test
 
   linux-live:
-    name: Linux response (live kernel)
+    name: Linux detection and response (live kernel)
     runs-on: ubuntu-latest
     timeout-minutes: 25
     env:
@@ -87,8 +87,12 @@ jobs:
         working-directory: crates/agent-linux-ebpf
         run: RUSTUP_TOOLCHAIN="$BPF_TOOLCHAIN" cargo build --release --locked
       - name: Build the agent and server
+        id: build
         run: |
           cargo build --release --manifest-path crates/agent-linux/Cargo.toml
           cargo build --release -p nightjar-server
       - name: Kill and quarantine against the running kernel
         run: uname -r && sudo bash sim/respond-linux.sh
+      - name: Attack simulation against the running kernel
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: sudo bash sim/linux-live-check.sh
