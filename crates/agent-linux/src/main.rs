@@ -2,6 +2,8 @@ mod btf;
 #[cfg(test)]
 mod detect_tests;
 #[cfg(target_os = "linux")]
+mod isolate;
+#[cfg(target_os = "linux")]
 mod live;
 mod map;
 #[cfg(target_os = "linux")]
@@ -48,6 +50,9 @@ enum Cmd {
         /// BPF object to load instead of the one embedded at build time.
         #[arg(long)]
         bpf: Option<PathBuf>,
+        /// Validate isolation rulesets without loading them.
+        #[arg(long)]
+        isolate_dry_run: bool,
     },
     /// Print the kernel struct offsets read from BTF, for checking a new kernel.
     Offsets {
@@ -70,7 +75,7 @@ async fn main() -> Result<()> {
             println!("{:#?}", btf::Btf::parse(&raw)?.offsets()?);
             Ok(())
         }
-        Cmd::Run { out, server, token, spool, bpf } => {
+        Cmd::Run { out, server, token, spool, bpf, isolate_dry_run } => {
             let ship = match server {
                 Some(url) => Some(ship::ShipConfig {
                     url,
@@ -82,18 +87,18 @@ async fn main() -> Result<()> {
                 }),
                 None => None,
             };
-            run(&host, out, ship, bpf).await
+            run(&host, out, ship, bpf, isolate_dry_run).await
         }
     }
 }
 
 #[cfg(target_os = "linux")]
-async fn run(host: &str, out: Option<PathBuf>, ship: Option<ship::ShipConfig>, bpf: Option<PathBuf>) -> Result<()> {
-    live::run(host, out, ship, bpf).await
+async fn run(host: &str, out: Option<PathBuf>, ship: Option<ship::ShipConfig>, bpf: Option<PathBuf>, dry: bool) -> Result<()> {
+    live::run(host, out, ship, bpf, dry).await
 }
 
 #[cfg(not(target_os = "linux"))]
-async fn run(_: &str, _: Option<PathBuf>, _: Option<ship::ShipConfig>, _: Option<PathBuf>) -> Result<()> {
+async fn run(_: &str, _: Option<PathBuf>, _: Option<ship::ShipConfig>, _: Option<PathBuf>, _: bool) -> Result<()> {
     anyhow::bail!("live collection needs Linux; this build only supports `offsets`")
 }
 
