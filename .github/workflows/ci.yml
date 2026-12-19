@@ -110,6 +110,9 @@ jobs:
       - name: Isolation in private network namespaces
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: sudo bash sim/isolate-linux.sh
+      - name: Arguments of short-lived commands under load
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: sudo bash sim/args-linux.sh
       - name: Event times across a clock change
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: sudo bash sim/clock-linux.sh

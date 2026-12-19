@@ -157,51 +157,40 @@ unsafe fn walk_path(out: *mut KPath, path: u64) {
     unsafe { walk(out, ptr(path + off!(path_mnt)), ptr(path + off!(path_dentry))) }
 }
 
+/// Copies the arguments the kernel has just placed on the new program's stack. They are read here
+/// and not when execve is called because recent kernels can skip that tracepoint on a busy
+/// machine, and the caller could still change them at that point.
 #[inline(always)]
-fn argv(args: u64) -> u32 {
-    let Some(mut e) = EVENTS.reserve::<ArgvEv>(0) else { return 0 };
-    let p = e.as_mut_ptr();
-    unsafe {
-        (*p).hdr.kind = K_ARGV;
-        (*p).hdr.tid = h::bpf_get_current_pid_tgid() as u32;
-        (*p).hdr.time = h::bpf_ktime_get_boot_ns();
-        let slots = addr_of_mut!((*p).args) as *mut u8;
-        let mut argc = 0u32;
-        for i in 0..MAX_ARGS {
-            let mut a: u64 = 0;
-            h::bpf_probe_read_user(addr_of_mut!(a) as *mut c_void, 8, (args + (i as u64) * 8) as *const c_void);
-            if a == 0 {
-                break;
-            }
-            h::bpf_probe_read_user_str(slots.add(i * ARG_LEN) as *mut c_void, ARG_LEN as u32, a as *const c_void);
-            argc += 1;
+unsafe fn read_args(p: *mut ExecEv, mm: u64) {
+    let start = ptr(mm + off!(mm_arg_start));
+    let total = ptr(mm + off!(mm_arg_end)).wrapping_sub(start);
+    let buf = unsafe { addr_of_mut!((*p).args) as *mut u8 };
+    let mut len = 0u32;
+    for i in 0..ARG_CHUNKS {
+        let at = (i * ARG_CHUNK) as u64;
+        if total <= at {
+            break;
         }
-        (*p).argc = argc;
+        let left = total - at;
+        let n = if left < ARG_CHUNK as u64 { left as u32 } else { ARG_CHUNK as u32 };
+        if unsafe { h::bpf_probe_read_user(buf.add(i * ARG_CHUNK) as *mut c_void, n, (start + at) as *const c_void) } != 0 {
+            break;
+        }
+        len += n;
     }
-    e.submit(0);
-    0
-}
-
-#[tracepoint(category = "syscalls", name = "sys_enter_execve")]
-pub fn execve_enter(ctx: TracePointContext) -> u32 {
-    argv(unsafe { ctx.read_at::<u64>(24) }.unwrap_or(0))
-}
-
-#[tracepoint(category = "syscalls", name = "sys_enter_execveat")]
-pub fn execveat_enter(ctx: TracePointContext) -> u32 {
-    argv(unsafe { ctx.read_at::<u64>(32) }.unwrap_or(0))
+    unsafe { (*p).args_len = len };
 }
 
 #[raw_tracepoint(tracepoint = "sched_process_exec")]
 pub fn process_exec(ctx: RawTracePointContext) -> u32 {
     let task: u64 = ctx.arg(0);
-    let old_tid: u64 = ctx.arg(1);
     let bprm: u64 = ctx.arg(2);
     let Some(mut e) = EVENTS.reserve::<ExecEv>(0) else { return 0 };
     let p = e.as_mut_ptr();
     unsafe {
         header(addr_of_mut!((*p).hdr), K_EXEC, task);
-        (*p).old_tid = old_tid as u32;
+        (*p).argc = rd::<u32>(bprm + off!(bprm_argc));
+        read_args(p, ptr(task + off!(task_mm)));
         read_str(addr_of_mut!((*p).filename) as *mut u8, STR_LEN, ptr(bprm + off!(bprm_filename)));
         read_str(addr_of_mut!((*p).interp) as *mut u8, STR_LEN, ptr(bprm + off!(bprm_interp)));
         let file = ptr(bprm + off!(bprm_file));
