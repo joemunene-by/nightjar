@@ -2,9 +2,12 @@
 set -eu
 
 LABEL=io.github.joemunene-by.nightjar.agent
+ISOLATION_LABEL=io.github.joemunene-by.nightjar.isolation
 
 [ "${3:-/}" = / ] || exit 0
-if launchctl print "system/$LABEL" >/dev/null 2>&1; then
-	launchctl bootout "system/$LABEL" 2>/dev/null || true
-fi
+for job in "$LABEL" "$ISOLATION_LABEL"; do
+	if launchctl print "system/$job" >/dev/null 2>&1; then
+		launchctl bootout "system/$job" 2>/dev/null || true
+	fi
+done
 exit 0

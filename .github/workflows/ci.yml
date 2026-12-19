@@ -30,6 +30,17 @@ jobs:
       - name: Rules doc is up to date
         run: cargo run -q -p nightjar-detect --bin nightjar-rules -- docs rules --out target/rules.md && diff docs/rules.md target/rules.md
 
+  macos-live:
+    name: macOS isolation (live pf)
+    runs-on: macos-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: dtolnay/rust-toolchain@1.96.1
+      - uses: Swatinem/rust-cache@v2.9.3
+      - run: cargo build --release -p nightjar-agent
+      - run: bash sim/isolate-macos.sh
+
   linux:
     name: Linux (proto, detect, server)
     runs-on: ubuntu-latest

@@ -70,10 +70,12 @@ The agent runs Apple's `/usr/bin/eslogger` as a child process. eslogger only sta
 | `/Library/Application Support/Nightjar/agent.env` | root:wheel 0600 | server URL and agent token |
 | `/Library/Application Support/Nightjar/uninstall.sh` | root:wheel 0755 | removes everything below |
 | `/Library/LaunchDaemons/io.github.joemunene-by.nightjar.agent.plist` | root:wheel 0644 | LaunchDaemon |
+| `/Library/LaunchDaemons/io.github.joemunene-by.nightjar.isolation.plist` | root:wheel 0644 | at boot, isolates the host again if it was isolated; otherwise exits at once |
 | `/etc/newsyslog.d/nightjar.conf` | root:wheel 0644 | log rotation |
 | `/var/log/nightjar/agent.log` | root:wheel 0640 | agent and eslogger output |
 | `/var/db/nightjar/spool` | root:wheel 0700 | batches waiting for the server |
 | `/var/db/nightjar/quarantine` | root:wheel 0700 | created by the agent when it quarantines a file |
+| `/var/db/nightjar/isolation.saved.pf`, `pf.token` | root:wheel 0600 | present only while the host is isolated |
 | `/var/run/nightjar-agent.pid` | root | written by the launcher for newsyslog |
 
 The token is never written into the plist or passed as an argument. launchd runs `nightjar-agent-launch`, which checks that `agent.env` is owned by root and not readable by group or others, reads it as data (it does not `source` it), exports the token as `NIGHTJAR_AGENT_TOKEN` and `exec`s the agent. Because of the `exec`, the agent keeps the pid launchd started, so it is the job's responsible process for Full Disk Access. Only root can read a root process's environment.
@@ -192,10 +194,13 @@ sudo "/Library/Application Support/Nightjar/uninstall.sh"            # or packag
 sudo "/Library/Application Support/Nightjar/uninstall.sh" --keep-data # keep spool and quarantine
 ```
 
-It stops the LaunchDaemon, releases network isolation if the agent had isolated the host (flushes the `com.apple/000.com.nightjar` pf anchor and drops the pf reference the agent took), removes every path in the table in section 3.1, and forgets the package receipt. It touches nothing else. Full Disk Access entries added by hand stay in System Settings until removed there; MDM profiles are removed through the MDM. Without `--keep-data`, quarantined files under `/var/db/nightjar/quarantine` are deleted with the rest.
+It stops both LaunchDaemons, releases network isolation if the agent had isolated the host (flushes the `com.apple/000.com.nightjar` pf anchor and drops the pf reference the agent took), removes every path in the table in section 3.1, and forgets the package receipt. It touches nothing else. Full Disk Access entries added by hand stay in System Settings until removed there; MDM profiles are removed through the MDM. Without `--keep-data`, quarantined files under `/var/db/nightjar/quarantine` are deleted with the rest.
 
 ## 4. Known limitations
 
+- launchd cannot hold back the network until a job has run, so an isolated Mac may be reachable for a moment during boot, before the isolation job loads its rules. Linux has no such gap.
+- When the server is given by name, its addresses are looked up once, at isolation. If they change while the Mac is isolated, the agent loses the server. Use an IP address to avoid this.
+- To release a Mac by hand, as root: `rm /var/db/nightjar/isolation.saved.pf; pfctl -a com.apple/000.com.nightjar -F rules`.
 - The agent stops cleanly on SIGTERM, which launchd sends on a restart (log rotation, upgrade, `kickstart -k`), so events still in memory are shipped or spooled first.
 - The token reaches the agent through its environment, which the agent's eslogger child inherits. Both run as root, so only root can read it. A `--token-file` option in the agent would let the launcher go away entirely.
 - That Full Disk Access granted to `nightjar-agent` covers the launcher's `exec` into it has not yet been confirmed on a test Mac. If eslogger reports that it is not permitted, check `agent.log` and the TCC entries before widening any grant; never grant Full Disk Access to `/bin/sh`.

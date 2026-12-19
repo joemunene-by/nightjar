@@ -3,6 +3,7 @@
 set -eu
 
 LABEL=io.github.joemunene-by.nightjar.agent
+ISOLATION_LABEL=io.github.joemunene-by.nightjar.isolation
 here=$(cd "$(dirname "$0")" && pwd)
 
 usage() {
@@ -52,6 +53,7 @@ fi
 prefix="$destdir/Library/Application Support/Nightjar"
 config="$prefix/agent.env"
 plist="$destdir/Library/LaunchDaemons/$LABEL.plist"
+isolation_plist="$destdir/Library/LaunchDaemons/$ISOLATION_LABEL.plist"
 newsyslog="$destdir/etc/newsyslog.d/nightjar.conf"
 logdir="$destdir/var/log/nightjar"
 statedir="$destdir/var/db/nightjar"
@@ -130,6 +132,7 @@ put_file 0755 "$here/nightjar-agent-launch" "$prefix/bin/nightjar-agent-launch"
 put_file 0755 "$here/uninstall.sh" "$prefix/uninstall.sh"
 put_file 0644 "$here/agent.env.example" "$prefix/agent.env.example"
 put_file 0644 "$here/$LABEL.plist" "$plist"
+put_file 0644 "$here/$ISOLATION_LABEL.plist" "$isolation_plist"
 put_file 0644 "$here/nightjar.newsyslog.conf" "$newsyslog"
 
 if [ ! -f "$logdir/agent.log" ]; then
@@ -151,17 +154,22 @@ chmod 0600 "$tmp"
 owned "$tmp"
 mv -f "$tmp" "$config"
 
-if [ "$load" -eq 1 ]; then
-	if launchctl print "system/$LABEL" >/dev/null 2>&1; then
-		launchctl bootout "system/$LABEL" 2>/dev/null || true
+start_job() {
+	if launchctl print "system/$1" >/dev/null 2>&1; then
+		launchctl bootout "system/$1" 2>/dev/null || true
 		i=0
-		while launchctl print "system/$LABEL" >/dev/null 2>&1 && [ "$i" -lt 20 ]; do
+		while launchctl print "system/$1" >/dev/null 2>&1 && [ "$i" -lt 20 ]; do
 			sleep 0.5
 			i=$((i + 1))
 		done
 	fi
-	launchctl enable "system/$LABEL"
-	launchctl bootstrap system "$plist"
+	launchctl enable "system/$1"
+	launchctl bootstrap system "$2"
+}
+
+if [ "$load" -eq 1 ]; then
+	start_job "$ISOLATION_LABEL" "$isolation_plist"
+	start_job "$LABEL" "$plist"
 	echo "Started $LABEL. Logs: /var/log/nightjar/agent.log"
 else
 	echo "Installed under ${destdir:-/} without starting the LaunchDaemon."

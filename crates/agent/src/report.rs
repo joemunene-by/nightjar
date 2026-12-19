@@ -1,8 +1,9 @@
 //! Runs one response action off the async threads and reports its outcome to the server.
+//! Shared by both agents.
 
 use std::time::Duration;
 
-use anyhow::Result;
+use anyhow::{Context, Result};
 use nightjar_proto::{Action, ActionResult};
 
 pub struct Reporter {
@@ -55,4 +56,18 @@ impl Reporter {
         }
         tracing::error!(id, "gave up reporting action result");
     }
+}
+
+/// Asks the server for any HTTP response, from a thread that may block. A new client is used so an
+/// already open connection cannot hide a blocked path, and it honours the same proxy settings as
+/// the agent's own client.
+pub fn server_answers(url: &str) -> Result<()> {
+    let rt = tokio::runtime::Handle::try_current().context("no runtime to check the server from")?;
+    rt.block_on(async {
+        let client = reqwest::Client::builder().timeout(Duration::from_secs(5)).build()?;
+        if client.get(url).send().await.is_err() {
+            client.get(url).send().await?;
+        }
+        Ok(())
+    })
 }

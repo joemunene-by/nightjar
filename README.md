@@ -42,7 +42,7 @@ Unless a figure names another machine, it comes from a Mac mini with an Apple M4
 | Batch latency p50 / p95 / p99 | 86 / 99 / 109 ms |
 | Storage per event (SQLite, WAL) | 897 bytes |
 
-**Tests.** 133 workspace tests plus 32 in the Linux agent, and 300 rule fixtures (every rule has at least one case that must alert and one near miss that must not). The suite includes property tests for hostile input: deeply nested and alias-bomb YAML, oversized regexes, lineage loops, timestamps at the limits of the calendar, and memory bounds under 300,000 distinct hosts or process groups.
+**Tests.** 134 workspace tests plus 32 in the Linux agent, and 300 rule fixtures (every rule has at least one case that must alert and one near miss that must not). The suite includes property tests for hostile input: deeply nested and alias-bomb YAML, oversized regexes, lineage loops, timestamps at the limits of the calendar, and memory bounds under 300,000 distinct hosts or process groups.
 
 **Fuzzing.** Six cargo-fuzz targets ran for three minutes each: rule parsing (419,342 runs), glob compilation (268,295), alert text rendering (5,114,166), the event schema (8,649,296), eslogger parsing (2,906,539) and the full engine (840). The first fuzzing pass found 8 engine and loader defects, among them a way to push a pending download out of the download-then-execute rule with decoy files, and two ways to grow server memory without bound. All 8 are fixed, and each has a regression test.
 
@@ -50,7 +50,9 @@ Unless a figure names another machine, it comes from a Mac mini with an Apple M4
 
 On Linux, `sim/respond-linux.sh` runs in CI against the runner's own kernel (7.0.0-1024-azure on 19 December 2026). A decoy process was killed and its exit recorded as status 137, a file was quarantined from `/tmp` and another from `/dev/shm`, and requests for `/usr/bin/env`, `/etc/passwd` and a symlink were refused. Each action took about 1 second from request to result.
 
-`sim/isolate-linux.sh` runs there too, with the agent, the server, an attacker and a container in separate network namespaces. Isolation blocked all seven paths it probes (IPv4, IPv6, UDP, another port on the server, two inbound connections and container traffic) and cut an open session, while events and a kill still went through. Release restored every path. With the rules wiped, as a reboot would do, the boot unit alone blocked all seven paths again before the agent started, and a host that had been released stayed connected. A real restart of the Mint laptop gave the same result: it came back isolated, with the rules loaded before the network started. When the agent could reach the server only through a proxy that isolation would block, it undid the rules and reported the failure.
+`sim/isolate-linux.sh` runs there too, with the agent, the server, an attacker and a container in separate network namespaces. Isolation blocked all seven paths it probes (IPv4, IPv6, UDP, another port on the server, two inbound connections and container traffic) and cut an open session, while events and a kill still went through. Release restored every path. With the rules wiped, as a reboot would do, the boot unit alone blocked all seven paths again before the agent started, and a host that had been released stayed connected. A real restart of the Mint laptop gave the same result: it came back isolated, with the rules loaded before the network started.
+
+`sim/isolate-macos.sh` checks isolation on a disposable CI Mac with the real pf, installer and boot job (the agent's collector is not part of it). Other addresses were blocked and an open session was cut while the server stayed reachable by name. Isolation survived a reload of the main pf ruleset, the boot job restored it after pf was wiped, and release left pf as it was found. When the agent could reach the server only through a proxy that isolation would block, it undid the rules and reported the failure.
 
 ![Host page with response actions](docs/img/host-response.png)
 
@@ -62,7 +64,7 @@ On Linux, `sim/respond-linux.sh` runs in CI against the runner's own kernel (7.0
 | Server, detection engine, incidents, hunting, retention | Working; tested and benchmarked |
 | Web console (`console`) | Working against a live server |
 | Response: kill, quarantine | Proven live on macOS, and on Linux in CI (kernel 7.0) |
-| Response: host isolation | Linux: proven live in CI (kernel 7.0). macOS: ruleset generated and syntax-checked, not yet loaded on a live machine |
+| Response: host isolation | Proven live on Linux (CI, and across a real restart) and on macOS (CI, with a simulated restart) |
 | Linux collector (`crates/agent-linux`, eBPF) | Proven live on kernel 6.8 (Linux Mint 22) and 7.0 (CI) |
 
 ## Quick start

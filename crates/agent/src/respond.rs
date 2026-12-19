@@ -2,23 +2,23 @@
 
 use std::ffi::{c_int, c_void};
 use std::io::Read;
-use std::net::IpAddr;
 use std::os::unix::fs::{MetadataExt, PermissionsExt};
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
 use anyhow::{Context, Result, bail, ensure};
 use chrono::{DateTime, Utc};
 use nightjar_proto::{Action, ProcKey};
 
+use crate::isolate;
 use crate::report::Reporter;
 
 const NIGHTJAR_DIR: &str = "/var/db/nightjar";
-/// Apple's main ruleset always evaluates `com.apple/*`, so a sub-anchor there is live without
-/// reloading the main ruleset, which other system services insert anchors into at runtime.
-/// The `000.` prefix sorts it ahead of Apple's own sub-anchors.
-pub const PF_ANCHOR: &str = "com.apple/000.com.nightjar";
 const PROTECTED_PREFIXES: &[&str] = &["/System", "/usr", "/bin", "/sbin", "/private/var/db/nightjar", "/var/db/nightjar"];
+
+/// Isolation set before the last restart, if any. Returns whether the host is isolated.
+pub fn restore_isolation() -> Result<bool> {
+    isolate::restore(Path::new(NIGHTJAR_DIR))
+}
 
 pub struct Responder {
     pub own_pid: i32,
@@ -29,12 +29,23 @@ pub struct Responder {
     /// Generate and validate the isolation ruleset but never load it.
     pub isolate_dry_run: bool,
     reporter: Reporter,
+    /// Actions run concurrently, and an isolation that rolls back must not undo a later one.
+    firewall: std::sync::Mutex<()>,
 }
 
 impl Responder {
     pub fn new(own_pid: i32, es_pid: i32, server_url: String, token: String, spool: PathBuf, isolate_dry_run: bool) -> Result<Self> {
         let reporter = Reporter::new(&server_url, token)?;
-        Ok(Self { own_pid, es_pid, server_url, spool, state_dir: PathBuf::from(NIGHTJAR_DIR), isolate_dry_run, reporter })
+        Ok(Self {
+            own_pid,
+            es_pid,
+            server_url,
+            spool,
+            state_dir: PathBuf::from(NIGHTJAR_DIR),
+            isolate_dry_run,
+            reporter,
+            firewall: Default::default(),
+        })
     }
 
     pub async fn handle(self: std::sync::Arc<Self>, action: Action) {
@@ -46,8 +57,14 @@ impl Responder {
         match action {
             Action::KillProcess { pid, key, start_time, .. } => self.kill(*pid, key, *start_time),
             Action::QuarantineFile { path, .. } => self.quarantine(Path::new(path)),
-            Action::IsolateHost { allow, .. } => self.isolate(allow),
-            Action::ReleaseHost { .. } => self.release(),
+            Action::IsolateHost { allow, .. } => {
+                let _one = self.firewall.lock().unwrap_or_else(|e| e.into_inner());
+                isolate::isolate(&self.server_url, allow, &self.state_dir, self.isolate_dry_run)
+            }
+            Action::ReleaseHost { .. } => {
+                let _one = self.firewall.lock().unwrap_or_else(|e| e.into_inner());
+                isolate::release(&self.state_dir, self.isolate_dry_run)
+            }
         }
     }
 
@@ -100,52 +117,6 @@ impl Responder {
         std::fs::write(&sidecar, serde_json::to_vec_pretty(&entries)?)?;
         std::fs::set_permissions(&sidecar, std::fs::Permissions::from_mode(0o600))?;
         Ok(format!("quarantined {} as {}", path.display(), dest.display()))
-    }
-
-    fn isolate(&self, extra: &[String]) -> Result<String> {
-        let (host, port) = server_endpoint(&self.server_url)?;
-        let server_ips: Vec<IpAddr> = match host.parse() {
-            Ok(ip) => vec![ip],
-            Err(_) => std::net::ToSocketAddrs::to_socket_addrs(&(host.as_str(), port))
-                .with_context(|| format!("resolving server {host}"))?
-                .map(|a| a.ip())
-                .collect(),
-        };
-        ensure!(!server_ips.is_empty(), "server {host} resolved to no address");
-        // DNS stays open only when the server is named, so the agent can still find it; an
-        // IP literal needs no resolver and leaves no DNS channel open.
-        let resolvers = if host.parse::<IpAddr>().is_ok() { vec![] } else { system_resolvers() };
-        let extra: Vec<IpAddr> =
-            extra.iter().map(|a| a.parse().with_context(|| format!("bad allow address {a}"))).collect::<Result<_>>()?;
-        let rules = isolation_ruleset(&server_ips, port, &resolvers, &extra);
-
-        std::fs::create_dir_all(&self.state_dir)?;
-        let file = self.state_dir.join("isolation.pf");
-        std::fs::write(&file, &rules)?;
-        pfctl(&["-a", PF_ANCHOR, "-n", "-f"], Some(&file)).context("ruleset failed validation")?;
-        if self.isolate_dry_run {
-            bail!("dry run: ruleset validated with pfctl -n at {} but not loaded", file.display());
-        }
-        let main = pfctl(&["-s", "rules"], None)?;
-        ensure!(main.contains("anchor \"com.apple/*\""), "main pf ruleset has no com.apple/* anchor point; refusing to touch it");
-        pfctl(&["-a", PF_ANCHOR, "-f"], Some(&file))?;
-        let out = pfctl(&["-E"], None)?;
-        let token = parse_enable_token(&out).context("pfctl -E gave no token")?;
-        std::fs::write(self.state_dir.join("pf.token"), &token)?;
-        Ok(format!("isolated: anchor {PF_ANCHOR} loaded, server {} port {port} reachable", join(&server_ips)))
-    }
-
-    fn release(&self) -> Result<String> {
-        if self.isolate_dry_run {
-            bail!("dry run: release not performed");
-        }
-        pfctl(&["-a", PF_ANCHOR, "-F", "all"], None)?;
-        let token_file = self.state_dir.join("pf.token");
-        if let Ok(token) = std::fs::read_to_string(&token_file) {
-            pfctl(&["-X", token.trim()], None)?;
-            let _ = std::fs::remove_file(&token_file);
-        }
-        Ok(format!("released: anchor {PF_ANCHOR} flushed"))
     }
 }
 
@@ -264,93 +235,6 @@ pub fn sha256_file(path: &Path) -> Result<String> {
         CC_SHA256_Final(md.as_mut_ptr(), ctx.as_mut_ptr().cast());
     }
     Ok(md.iter().map(|b| format!("{b:02x}")).collect())
-}
-
-pub fn server_endpoint(url: &str) -> Result<(String, u16)> {
-    let (scheme, rest) = url.split_once("://").context("server url has no scheme")?;
-    let authority = rest.split('/').next().unwrap_or_default();
-    let authority = authority.rsplit_once('@').map(|(_, h)| h).unwrap_or(authority);
-    let default = match scheme {
-        "https" => 443,
-        "http" => 80,
-        _ => bail!("unsupported scheme {scheme}"),
-    };
-    let (host, port) = if let Some(v6) = authority.strip_prefix('[') {
-        let (h, tail) = v6.split_once(']').context("bad IPv6 literal")?;
-        (h.to_string(), tail.strip_prefix(':').map(str::parse).transpose()?.unwrap_or(default))
-    } else {
-        match authority.rsplit_once(':') {
-            Some((h, p)) => (h.to_string(), p.parse()?),
-            None => (authority.to_string(), default),
-        }
-    };
-    ensure!(!host.is_empty(), "server url has no host");
-    Ok((host, port))
-}
-
-fn system_resolvers() -> Vec<IpAddr> {
-    let out = Command::new("/usr/sbin/scutil").arg("--dns").output().map(|o| String::from_utf8_lossy(&o.stdout).into_owned());
-    let mut v = parse_resolvers(&out.unwrap_or_default());
-    v.sort();
-    v.dedup();
-    v
-}
-
-pub fn parse_resolvers(scutil: &str) -> Vec<IpAddr> {
-    scutil
-        .lines()
-        .filter_map(|l| l.trim().strip_prefix("nameserver[").and_then(|r| r.split_once(':')).map(|(_, a)| a.trim()))
-        .filter_map(|a| a.split('%').next()?.parse().ok())
-        .collect()
-}
-
-fn join(ips: &[IpAddr]) -> String {
-    ips.iter().map(ToString::to_string).collect::<Vec<_>>().join(", ")
-}
-
-fn pf_addr(ip: &IpAddr) -> String {
-    match ip {
-        IpAddr::V4(a) => format!("inet proto {{ tcp udp }} to {a}"),
-        IpAddr::V6(a) => format!("inet6 proto {{ tcp udp }} to {a}"),
-    }
-}
-
-/// Everything is blocked except loopback, DHCP and IPv6 neighbour discovery (so the host keeps
-/// its address and can still reach the server), DNS to the given resolvers, and the server.
-pub fn isolation_ruleset(server: &[IpAddr], port: u16, resolvers: &[IpAddr], extra: &[IpAddr]) -> String {
-    let mut r = String::from("# Nightjar host isolation. Remove with a release_host action.\n");
-    r.push_str("pass quick on lo0 all\n");
-    r.push_str("pass out quick inet proto udp from any port 68 to any port 67 keep state\n");
-    r.push_str("pass in quick inet proto udp from any port 67 to any port 68\n");
-    r.push_str("pass quick inet6 proto icmp6 all icmp6-type { neighbrsol, neighbradv, routersol, routeradv }\n");
-    for d in resolvers {
-        r.push_str(&format!("pass out quick {} port 53 keep state\n", pf_addr(d)));
-    }
-    for s in server {
-        let fam = if s.is_ipv4() { "inet" } else { "inet6" };
-        r.push_str(&format!("pass out quick {fam} proto tcp to {s} port {port} keep state\n"));
-    }
-    for e in extra {
-        r.push_str(&format!("pass out quick {} keep state\n", pf_addr(e)));
-    }
-    r.push_str("block drop quick all\n");
-    r
-}
-
-pub fn parse_enable_token(out: &str) -> Option<String> {
-    out.lines().find_map(|l| l.trim().strip_prefix("Token :").map(|t| t.trim().to_string())).filter(|t| !t.is_empty())
-}
-
-fn pfctl(args: &[&str], file: Option<&Path>) -> Result<String> {
-    let mut cmd = Command::new("/sbin/pfctl");
-    cmd.args(args);
-    if let Some(f) = file {
-        cmd.arg(f);
-    }
-    let out = cmd.output().context("running pfctl")?;
-    let text = format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
-    ensure!(out.status.success(), "pfctl {} failed: {}", args.join(" "), text.trim());
-    Ok(text)
 }
 
 const SIGKILL: c_int = 9;
@@ -522,31 +406,5 @@ mod tests {
         std::fs::write(&f, b"abc").unwrap();
         assert_eq!(sha256_file(&f).unwrap(), "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
         std::fs::remove_dir_all(&d).unwrap();
-    }
-
-    #[test]
-    fn ruleset_blocks_by_default_and_allows_only_what_it_must() {
-        let server: Vec<IpAddr> = vec!["10.0.0.5".parse().unwrap(), "fd00::5".parse().unwrap()];
-        let dns: Vec<IpAddr> = vec!["192.168.1.1".parse().unwrap()];
-        let r = isolation_ruleset(&server, 8740, &dns, &[]);
-        let lines: Vec<&str> = r.lines().filter(|l| !l.starts_with('#')).collect();
-        assert_eq!(*lines.last().unwrap(), "block drop quick all");
-        assert!(lines.iter().all(|l| l.contains("quick")), "every rule is final so order is explicit");
-        assert!(r.contains("pass quick on lo0 all"));
-        assert!(r.contains("pass out quick inet proto tcp to 10.0.0.5 port 8740 keep state"));
-        assert!(r.contains("pass out quick inet6 proto tcp to fd00::5 port 8740 keep state"));
-        assert!(r.contains("to 192.168.1.1 port 53"));
-        assert!(!isolation_ruleset(&server, 8740, &[], &[]).contains("port 53"));
-    }
-
-    #[test]
-    fn server_endpoint_and_resolver_parsing() {
-        assert_eq!(server_endpoint("http://127.0.0.1:8741").unwrap(), ("127.0.0.1".into(), 8741));
-        assert_eq!(server_endpoint("https://nj.example.com/").unwrap(), ("nj.example.com".into(), 443));
-        assert_eq!(server_endpoint("http://[fd00::1]:9000/x").unwrap(), ("fd00::1".into(), 9000));
-        assert!(server_endpoint("ftp://x").is_err());
-        let scutil = "resolver #1\n  nameserver[0] : 192.168.1.1\n  nameserver[1] : fe80::1%en0\n  if_index : 4\n";
-        assert_eq!(parse_resolvers(scutil), vec!["192.168.1.1".parse::<IpAddr>().unwrap(), "fe80::1".parse().unwrap()]);
-        assert_eq!(parse_enable_token("No ALTQ support in kernel\npf enabled\nToken : 1234567890\n").as_deref(), Some("1234567890"));
     }
 }
