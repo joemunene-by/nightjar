@@ -6,11 +6,12 @@ use std::net::IpAddr;
 use std::os::unix::fs::{MetadataExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use std::time::Duration;
 
 use anyhow::{Context, Result, bail, ensure};
 use chrono::{DateTime, Utc};
-use nightjar_proto::{Action, ActionResult, ProcKey};
+use nightjar_proto::{Action, ProcKey};
+
+use crate::report::Reporter;
 
 const NIGHTJAR_DIR: &str = "/var/db/nightjar";
 /// Apple's main ruleset always evaluates `com.apple/*`, so a sub-anchor there is live without
@@ -23,58 +24,22 @@ pub struct Responder {
     pub own_pid: i32,
     pub es_pid: i32,
     pub server_url: String,
-    pub token: String,
     pub spool: PathBuf,
     pub state_dir: PathBuf,
     /// Generate and validate the isolation ruleset but never load it.
     pub isolate_dry_run: bool,
-    client: reqwest::Client,
+    reporter: Reporter,
 }
 
 impl Responder {
     pub fn new(own_pid: i32, es_pid: i32, server_url: String, token: String, spool: PathBuf, isolate_dry_run: bool) -> Result<Self> {
-        let client = reqwest::Client::builder()
-            .timeout(Duration::from_secs(15))
-            .user_agent(concat!("nightjar-agent/", env!("CARGO_PKG_VERSION")))
-            .build()?;
-        Ok(Self { own_pid, es_pid, server_url, token, spool, state_dir: PathBuf::from(NIGHTJAR_DIR), isolate_dry_run, client })
+        let reporter = Reporter::new(&server_url, token)?;
+        Ok(Self { own_pid, es_pid, server_url, spool, state_dir: PathBuf::from(NIGHTJAR_DIR), isolate_dry_run, reporter })
     }
 
     pub async fn handle(self: std::sync::Arc<Self>, action: Action) {
-        let id = action.id();
-        let name = action.name();
         let me = self.clone();
-        let res = tokio::task::spawn_blocking(move || me.execute(&action))
-            .await
-            .unwrap_or_else(|e| Err(anyhow::anyhow!("action task failed: {e}")));
-        let result = match res {
-            Ok(message) => ActionResult { ok: true, message },
-            Err(e) => ActionResult { ok: false, message: format!("{e:#}") },
-        };
-        if result.ok {
-            tracing::warn!(id, action = name, "{}", result.message);
-        } else {
-            tracing::error!(id, action = name, "refused or failed: {}", result.message);
-        }
-        self.report(id, &result).await;
-    }
-
-    async fn report(&self, id: i64, result: &ActionResult) {
-        let url = format!("{}/api/v1/actions/{id}/result", self.server_url.trim_end_matches('/'));
-        for attempt in 0..5u32 {
-            match self.client.post(&url).bearer_auth(&self.token).json(result).send().await {
-                Ok(r) if r.status().is_success() || r.status().is_client_error() => {
-                    if !r.status().is_success() {
-                        tracing::warn!(id, code = %r.status(), "server rejected action result");
-                    }
-                    return;
-                }
-                Ok(r) => tracing::warn!(id, code = %r.status(), "reporting action result"),
-                Err(e) => tracing::warn!(id, "reporting action result: {e}"),
-            }
-            tokio::time::sleep(Duration::from_secs(2u64.pow(attempt))).await;
-        }
-        tracing::error!(id, "gave up reporting action result");
+        self.reporter.run(action, move |a| me.execute(a)).await;
     }
 
     pub fn execute(&self, action: &Action) -> Result<String> {
