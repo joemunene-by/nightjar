@@ -278,8 +278,10 @@ mod tests {
         let blocked = || ELSEWHERE.iter().all(|a| !connects(a));
         let open = || ELSEWHERE.iter().all(|a| connects(a));
         let holders = || pfctl(&["-s", "References"], None).unwrap();
-        let status =
-            || pfctl(&["-s", "info"], None).unwrap().lines().next().unwrap_or_default().split(" for ").next().unwrap().to_string();
+        let status = || {
+            let info = pfctl(&["-s", "info"], None).unwrap();
+            info.split_whitespace().skip_while(|w| *w != "Status:").nth(1).unwrap().to_string()
+        };
         let boot_job = || {
             let job = "system/io.github.joemunene-by.nightjar.isolation";
             assert!(Command::new("/bin/launchctl").args(["kickstart", "-k", job]).status().unwrap().success());
@@ -292,7 +294,9 @@ mod tests {
         let _guard = ReleaseOnExit(dir);
 
         let e = format!("{:#}", isolate("http://127.0.0.1:9", &[], dir, false).unwrap_err());
-        assert!(e.contains("not isolated") && open() && status() == status_before, "{e}");
+        assert!(e.contains("not isolated"), "{e}");
+        assert!(open(), "the network is back");
+        assert_eq!(status(), status_before);
         assert!(!dir.join(SAVED).exists());
         pass("isolation that would cut off the server is undone");
 
