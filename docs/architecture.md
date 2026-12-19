@@ -30,7 +30,7 @@ Facts the mapping depends on, each covered by a test:
 
 ## 2. Shipping
 
-Events go to the server in batches of up to 500 or once a second, gzip compressed, authenticated with the agent token. Each agent start generates a session id, and the server deduplicates on host, session and sequence number, so a retried batch is stored once. When the server is unreachable the batch is written to a spool directory and delivered oldest first once it returns. In a live test the server was stopped for several seconds while the agent ran; eight spooled batches were delivered in order afterwards and all 610 events arrived.
+Events go to the server in batches of up to 500 or once a second, gzip compressed, authenticated with the agent token. Each agent start generates a session id, and the server deduplicates on host, session and sequence number, so a retried batch is stored once. When the server is unreachable the batch is written to a spool directory and delivered oldest first once it returns. In a live test the server was stopped for several seconds while the agent ran; eight spooled batches were delivered in order afterwards and all 610 events arrived. An agent with nothing to report checks in every 5 seconds, because response actions are delivered in the reply.
 
 ## 3. Process trees
 
