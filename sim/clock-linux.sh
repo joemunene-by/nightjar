@@ -49,7 +49,7 @@ def event_time(marker):
     req.add_header("Authorization", "Bearer " + os.environ["NIGHTJAR_ADMIN_TOKEN"])
     for e in json.load(urllib.request.urlopen(req)):
         if marker in e["args"]:
-            return datetime.fromisoformat(e["time"]).timestamp()
+            return datetime.strptime(e["time"][:26].rstrip("Z") + "+0000", "%Y-%m-%dT%H:%M:%S.%f%z").timestamp()
 
 
 until("the collector", lambda: "collecting" in open(f"{work}/agent.log").read())

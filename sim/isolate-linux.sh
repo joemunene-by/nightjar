@@ -22,8 +22,8 @@ cleanup() {
 }
 trap cleanup EXIT
 for n in $H $O $B; do ip netns add "$n"; ip -n "$n" link set lo up; done
-ip link add eth0 netns $H type veth peer name eth0 netns $O
-ip link add box0 netns $H type veth peer name eth0 netns $B
+ip -n $H link add eth0 type veth peer name eth0 netns $O
+ip -n $H link add box0 type veth peer name eth0 netns $B
 ip -n $H addr add 10.77.0.10/24 dev eth0; ip -n $H addr add fd77::10/64 dev eth0 nodad
 for i in 1 2 3; do ip -n $O addr add 10.77.0.$i/24 dev eth0; done
 ip -n $O addr add fd77::2/64 dev eth0 nodad
