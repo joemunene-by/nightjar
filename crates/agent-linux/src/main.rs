@@ -11,6 +11,9 @@ mod map;
 mod report;
 #[cfg(target_os = "linux")]
 mod respond;
+#[cfg(target_os = "linux")]
+#[path = "../../agent/src/saved.rs"]
+mod saved;
 #[allow(dead_code)]
 #[path = "../../agent/src/ship.rs"]
 mod ship;

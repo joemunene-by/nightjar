@@ -3,6 +3,7 @@
 set -eu
 
 LABEL=io.github.joemunene-by.nightjar.agent
+ISOLATION_LABEL=io.github.joemunene-by.nightjar.isolation
 PKG_ID=$LABEL.pkg
 here=$(cd "$(dirname "$0")" && pwd)
 repo=$(cd "$here/../.." && pwd)
@@ -49,7 +50,7 @@ cp "$binary" "$app/bin/nightjar-agent"
 cp "$here/nightjar-agent-launch" "$app/bin/nightjar-agent-launch"
 cp "$here/uninstall.sh" "$app/uninstall.sh"
 cp "$here/agent.env.example" "$app/agent.env.example"
-cp "$here/$LABEL.plist" "$app/share/$LABEL.plist"
+cp "$here/$LABEL.plist" "$here/$ISOLATION_LABEL.plist" "$app/share/"
 cp "$here/nightjar.newsyslog.conf" "$app/share/nightjar.newsyslog.conf"
 cp "$here/scripts/preinstall" "$here/scripts/postinstall" "$work/scripts/"
 

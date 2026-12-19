@@ -3,6 +3,7 @@
 set -eu
 
 LABEL=io.github.joemunene-by.nightjar.agent
+ISOLATION_LABEL=io.github.joemunene-by.nightjar.isolation
 PKG_ID=io.github.joemunene-by.nightjar.agent.pkg
 PF_ANCHOR=com.apple/000.com.nightjar
 
@@ -38,13 +39,15 @@ elif [ "$(id -u)" -ne 0 ]; then
 fi
 
 if [ -z "$destdir" ]; then
-	if launchctl print "system/$LABEL" >/dev/null 2>&1; then
-		launchctl bootout "system/$LABEL" || true
-	fi
+	for job in "$LABEL" "$ISOLATION_LABEL"; do
+		if launchctl print "system/$job" >/dev/null 2>&1; then
+			launchctl bootout "system/$job" || true
+		fi
+	done
 	# A host isolated by the agent stays cut off unless its pf anchor is flushed and the pf
 	# enable reference it took is released.
 	if pfctl -a "$PF_ANCHOR" -s rules 2>/dev/null | grep -q .; then
-		pfctl -a "$PF_ANCHOR" -F all 2>/dev/null || true
+		pfctl -a "$PF_ANCHOR" -F rules 2>/dev/null || true
 		echo "Released network isolation (pf anchor $PF_ANCHOR)."
 	fi
 	if [ -f /var/db/nightjar/pf.token ]; then
@@ -52,7 +55,9 @@ if [ -z "$destdir" ]; then
 	fi
 fi
 
-rm -f "$destdir/Library/LaunchDaemons/$LABEL.plist"
+rm -f "$destdir/Library/LaunchDaemons/$LABEL.plist" "$destdir/Library/LaunchDaemons/$ISOLATION_LABEL.plist"
+# Kept data must not isolate the host if the agent is installed again.
+rm -f "$destdir/var/db/nightjar/isolation.saved.pf" "$destdir/var/db/nightjar/pf.token"
 rm -f "$destdir/etc/newsyslog.d/nightjar.conf"
 rm -f "$destdir/var/run/nightjar-agent.pid"
 rm -rf "$destdir/Library/Application Support/Nightjar"

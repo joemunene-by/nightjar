@@ -4,12 +4,15 @@
 set -eu
 
 LABEL=io.github.joemunene-by.nightjar.agent
+ISOLATION_LABEL=io.github.joemunene-by.nightjar.isolation
 target=${3:-/}
 if [ "$target" = / ]; then target=''; fi
 app="$target/Library/Application Support/Nightjar"
 config="$app/agent.env"
 
-install -m 0644 -o root -g wheel "$app/share/$LABEL.plist" "$target/Library/LaunchDaemons/$LABEL.plist"
+for job in "$LABEL" "$ISOLATION_LABEL"; do
+	install -m 0644 -o root -g wheel "$app/share/$job.plist" "$target/Library/LaunchDaemons/$job.plist"
+done
 install -m 0644 -o root -g wheel "$app/share/nightjar.newsyslog.conf" "$target/private/etc/newsyslog.d/nightjar.conf"
 install -d -m 0750 -o root -g wheel "$target/var/log/nightjar"
 install -d -m 0700 -o root -g wheel "$target/var/db/nightjar"
@@ -19,6 +22,9 @@ if [ ! -f "$target/var/log/nightjar/agent.log" ]; then
 fi
 
 [ -z "$target" ] || exit 0
+
+launchctl enable "system/$ISOLATION_LABEL"
+launchctl bootstrap system "/Library/LaunchDaemons/$ISOLATION_LABEL.plist" || true
 
 if [ ! -f "$config" ] || ! grep -q '^NIGHTJAR_AGENT_TOKEN=.\{24,\}' "$config"; then
 	echo "Nightjar: $config is missing or has no token; the daemon was not started."

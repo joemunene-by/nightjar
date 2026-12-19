@@ -1,7 +1,9 @@
+mod isolate;
 mod macos;
 mod net;
 mod report;
 mod respond;
+mod saved;
 mod ship;
 
 use std::io::Write;
@@ -52,6 +54,8 @@ enum Cmd {
         #[arg(long)]
         isolate_dry_run: bool,
     },
+    /// Load the isolation rules saved before a restart, if any. Run at boot by its own LaunchDaemon.
+    RestoreIsolation,
     /// Normalize a saved `eslogger --format json` capture into Nightjar NDJSON.
     Replay { file: PathBuf },
 }
@@ -63,6 +67,12 @@ async fn main() -> Result<()> {
     let host = cli.host.unwrap_or_else(node_name);
     match cli.cmd {
         Cmd::Replay { file } => replay(&file, &host),
+        Cmd::RestoreIsolation => {
+            if respond::restore_isolation()? {
+                tracing::warn!("this host is isolated; its rules were loaded again");
+            }
+            Ok(())
+        }
         Cmd::Run { out, events, server, token, token_file, net_interval, spool, isolate_dry_run } => {
             let token = match token_file {
                 Some(f) => Some(read_token(&f)?),
@@ -147,6 +157,13 @@ async fn run(
 ) -> Result<()> {
     if !cfg!(target_os = "macos") {
         bail!("live collection is macOS-only in this build; the Linux eBPF collector is a separate binary");
+    }
+    if ship.is_some() && !isolate_dry_run {
+        match tokio::task::spawn_blocking(respond::restore_isolation).await? {
+            Ok(true) => tracing::warn!("this host is isolated; its rules were loaded again"),
+            Ok(false) => {}
+            Err(e) => tracing::error!("this host should be isolated but its rules could not be loaded: {e:#}"),
+        }
     }
     let events = events.unwrap_or_else(|| macos::DEFAULT_EVENTS.iter().map(|s| s.to_string()).collect());
     let mut child = Command::new("/usr/bin/eslogger")
