@@ -58,8 +58,8 @@ host = until("the agent", lambda: api("GET", "/api/v1/hosts"))[0]["name"]
 until("the probes", lambda: "collecting" in open(f"{work}/agent.log").read())
 
 decoy = f"{work}/nj-decoy"
-shutil.copy(shutil.which("sleep"), decoy)
-child = subprocess.Popen([decoy, "300"])
+shutil.copy(shutil.which("bash"), decoy)
+child = subprocess.Popen([decoy, "-c", "read _"], stdin=subprocess.PIPE)
 events = lambda kind: api("GET", f"/api/v1/hosts/{host}/events?kind={kind}&limit=500")
 key = until("the decoy's exec event", lambda: next((e["target"]["key"] for e in events("exec") if e.get("target", {}).get("path") == decoy), None))
 ok, msg, took = act({"action": "kill_process", "key": key})
