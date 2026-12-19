@@ -27,7 +27,7 @@ ip -n $B route add default via 10.78.0.1; ip -n $O route add 10.78.0.0/24 via 10
 # nsenter, not `ip netns exec`, which would hide the tracing files the collector needs.
 in_ns() { nsenter --net="/run/netns/$1" "${@:2}"; }
 in_ns $H sysctl -qw net.ipv4.ip_forward=1
-in_ns $H nft 'table inet other { chain keep { type filter hook input priority 0; policy accept; tcp dport 4444 drop; } }'
+in_ns $H nft 'table inet other { chain keep { type filter hook input priority 0; policy accept; tcp dport 4444 drop; }; }'
 
 URL=http://10.77.0.1:8749
 in_ns $O ./target/release/nightjar-server --listen 10.77.0.1:8749 --db "$W/nj.db" --rules rules --console /nonexistent >"$W/server.log" 2>&1 &
