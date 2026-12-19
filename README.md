@@ -67,6 +67,10 @@ On Linux, `sim/respond-linux.sh` runs in CI against the runner's own kernel (7.0
 | Response: host isolation | Proven live on Linux (CI, and across a real restart) and on macOS (CI, with a simulated restart) |
 | Linux collector (`crates/agent-linux`, eBPF) | Proven live on kernel 6.8 (Linux Mint 22) and 7.0 (CI) |
 
+## Download
+
+Ready-built files for Linux (x86_64 and aarch64) and macOS (universal) are on the [releases page](https://github.com/joemunene-by/nightjar/releases). [docs/install.md](docs/install.md#downloads) explains what each one is and how to verify it. To build it yourself instead, carry on below.
+
 ## Quick start
 
 Requirements: Rust (developed and tested with 1.96), Node 18 or later for the console, macOS 13 or later for the agent. The agent must run as root, and the terminal (or launchd job) that starts it needs Full Disk Access.
