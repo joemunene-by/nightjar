@@ -163,6 +163,9 @@ impl Btf {
             task_fs: self.offset("task_struct", "fs")?,
             task_exit_code: self.offset("task_struct", "exit_code")?,
             task_comm: self.offset("task_struct", "comm")?,
+            task_mm: self.offset("task_struct", "mm")?,
+            mm_arg_start: self.offset("mm_struct", "arg_start")?,
+            mm_arg_end: self.offset("mm_struct", "arg_end")?,
             cred_uid: self.offset("cred", "uid")?,
             cred_euid: self.offset("cred", "euid")?,
             fs_pwd: self.offset("fs_struct", "pwd")?,
@@ -182,6 +185,7 @@ impl Btf {
             bprm_file: self.offset("linux_binprm", "file")?,
             bprm_filename: self.offset("linux_binprm", "filename")?,
             bprm_interp: self.offset("linux_binprm", "interp")?,
+            bprm_argc: self.offset("linux_binprm", "argc")?,
             module_name: self.offset("module", "name")?,
             siginfo_code: self.offset("kernel_siginfo", "si_code")?,
         })

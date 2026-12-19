@@ -3,4 +3,7 @@
 !Cargo.lock
 !crates/
 !rules/
+!console/
+console/node_modules
+console/dist
 crates/**/target

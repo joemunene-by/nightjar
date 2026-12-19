@@ -14,7 +14,7 @@ A useful report includes:
 - the steps or a proof of concept, and what an attacker gains
 - the macOS version, and whether the agent ran as root with Full Disk Access
 
-Only the latest commit on `main` is supported. There are no backported fixes for older versions.
+Only the latest release and the latest commit on `main` are supported. There are no backported fixes for older versions.
 
 ## Scope
 

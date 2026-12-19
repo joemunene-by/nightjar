@@ -1,6 +1,27 @@
 # Installing Nightjar
 
-Nightjar has two parts to deploy: the server (any Linux host or container runtime) and the agent (macOS 13 or later, run as a root LaunchDaemon). Packaging files live in `packaging/server` and `packaging/macos`.
+Nightjar has two parts to deploy: the server (any Linux host or container runtime) and an agent on each machine: macOS 13 or later, run as a root LaunchDaemon (section 3), or Linux, run as a systemd service ([linux.md](linux.md#install-with-systemd)). Packaging files live in `packaging`.
+
+## Downloads
+
+Each [release](https://github.com/joemunene-by/nightjar/releases) has these files, plus `SHA256SUMS`:
+
+| File | For |
+| --- | --- |
+| `nightjar-<version>-linux-x86_64.tar.gz`, `-linux-aarch64.tar.gz` | server and Linux agent, statically linked, so they start on any distribution |
+| `nightjar-<version>-macos-universal.tar.gz` | server and macOS agent, for Intel and Apple silicon |
+| `nightjar-agent-<version>.pkg` | macOS agent installer |
+
+Every archive also holds the rules, the built console, the service files and the licence notices, laid out so that `./nightjar-server` works from inside the folder. To check a download, with [gh](https://cli.github.com) for the second line:
+
+```sh
+sha256sum --check --ignore-missing SHA256SUMS      # shasum -a 256 on macOS
+gh attestation verify nightjar-*.tar.gz --repo joemunene-by/nightjar
+```
+
+The commands below build from source. With an archive, skip the build commands, run the rest from inside the unpacked folder, and use `./nightjar-server`, `./nightjar-agent-linux` and `./nightjar-agent` in place of the `target/release` paths. On macOS that means `sudo packaging/macos/install.sh --binary ./nightjar-agent --server ...`.
+
+The macOS files are not signed with a Developer ID or notarised, so macOS blocks them when a browser downloads them. Fetch them with `curl -LO` or `gh release download`, and install the package with `sudo installer -pkg nightjar-agent-<version>.pkg -target /`.
 
 ## 1. Tokens
 
@@ -47,6 +68,9 @@ cargo build --release --locked -p nightjar-server
 sudo install -m 0755 target/release/nightjar-server /usr/local/bin/
 sudo install -d -m 0755 /etc/nightjar
 sudo cp -R rules /etc/nightjar/rules
+(cd console && npm ci && npm run build)
+sudo install -d -m 0755 /usr/local/share/nightjar
+sudo cp -R console/dist /usr/local/share/nightjar/console
 sudo install -m 0600 -o root -g root packaging/server/server.env.example /etc/nightjar/server.env
 sudoedit /etc/nightjar/server.env    # fill in both tokens
 sudo install -m 0644 packaging/server/nightjar-server.service /etc/systemd/system/

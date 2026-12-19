@@ -4,11 +4,10 @@
 pub const NAME_LEN: usize = 64;
 pub const PATH_PARTS: usize = 24;
 pub const STR_LEN: usize = 256;
-pub const ARG_LEN: usize = 384;
-pub const MAX_ARGS: usize = 24;
+pub const ARG_CHUNK: usize = 1024;
+pub const ARG_CHUNKS: usize = 8;
 
 pub const K_EXEC: u32 = 1;
-pub const K_ARGV: u32 = 2;
 pub const K_FORK: u32 = 3;
 pub const K_EXIT: u32 = 4;
 pub const K_CREATE: u32 = 5;
@@ -59,20 +58,14 @@ pub struct KPath {
 #[repr(C)]
 pub struct ExecEv {
     pub hdr: Header,
-    pub old_tid: u32,
-    pub _pad: u32,
+    /// Bytes of `args` that were read. The arguments are separated by NULs.
+    pub args_len: u32,
+    pub argc: u32,
     pub filename: [u8; STR_LEN],
     pub interp: [u8; STR_LEN],
     pub exe: KPath,
     pub cwd: KPath,
-}
-
-#[repr(C)]
-pub struct ArgvEv {
-    pub hdr: Header,
-    pub argc: u32,
-    pub _pad: u32,
-    pub args: [[u8; ARG_LEN]; MAX_ARGS],
+    pub args: [u8; ARG_CHUNK * ARG_CHUNKS],
 }
 
 #[repr(C)]
@@ -150,6 +143,9 @@ pub struct Offsets {
     pub task_fs: u32,
     pub task_exit_code: u32,
     pub task_comm: u32,
+    pub task_mm: u32,
+    pub mm_arg_start: u32,
+    pub mm_arg_end: u32,
     pub cred_uid: u32,
     pub cred_euid: u32,
     pub fs_pwd: u32,
@@ -169,6 +165,7 @@ pub struct Offsets {
     pub bprm_file: u32,
     pub bprm_filename: u32,
     pub bprm_interp: u32,
+    pub bprm_argc: u32,
     pub module_name: u32,
     pub siginfo_code: u32,
 }

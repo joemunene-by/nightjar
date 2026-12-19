@@ -36,11 +36,7 @@ const RAW_TPS: &[(&str, &str)] = &[
     ("signal_generate", "signal_generate"),
     ("module_load", "module_load"),
 ];
-const TPS: &[(&str, &str, &str)] = &[
-    ("execve_enter", "syscalls", "sys_enter_execve"),
-    ("execveat_enter", "syscalls", "sys_enter_execveat"),
-    ("sock_state", "sock", "inet_sock_set_state"),
-];
+const TPS: &[(&str, &str, &str)] = &[("sock_state", "sock", "inet_sock_set_state")];
 
 fn load(bpf: Option<PathBuf>) -> Result<Ebpf> {
     let raw = std::fs::read("/sys/kernel/btf/vmlinux").context("reading kernel BTF (needs CONFIG_DEBUG_INFO_BTF)")?;

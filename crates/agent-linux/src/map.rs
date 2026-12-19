@@ -37,7 +37,6 @@ struct Known {
     path: String,
 }
 
-const PENDING_ARGV_CAP: usize = 4096;
 const TABLE_CAP: usize = 65_536;
 
 /// Smaller shifts are ordinary clock slewing. Following each one would give a process a slightly
@@ -49,7 +48,6 @@ pub struct Mapper<S: ProcSource> {
     /// Wall-clock time of boot in ns, so boot-relative kernel times become UTC.
     boot_epoch_ns: i128,
     procs: HashMap<u32, Known>,
-    argv: HashMap<u32, Vec<String>>,
     src: S,
 }
 
@@ -60,6 +58,11 @@ pub fn key(pid: u32, start: u64) -> ProcKey {
 pub fn cstr(b: &[u8]) -> String {
     let end = b.iter().position(|&c| c == 0).unwrap_or(b.len());
     String::from_utf8_lossy(&b[..end]).into_owned()
+}
+
+fn split_args(raw: &[u8], argc: usize) -> Vec<String> {
+    let raw = raw.strip_suffix(&[0]).unwrap_or(raw);
+    raw.split(|&b| b == 0).take(argc).map(|a| String::from_utf8_lossy(a).into_owned()).collect()
 }
 
 pub fn join_path(p: &KPath) -> String {
@@ -131,7 +134,7 @@ fn read<T>(raw: &[u8]) -> Option<T> {
 
 impl<S: ProcSource> Mapper<S> {
     pub fn new(host: String, boot_epoch_ns: i128, src: S) -> Self {
-        Self { host, boot_epoch_ns, procs: HashMap::new(), argv: HashMap::new(), src }
+        Self { host, boot_epoch_ns, procs: HashMap::new(), src }
     }
 
     /// Takes a new measurement of the wall-clock time of boot, which moves when the system clock is
@@ -187,19 +190,10 @@ impl<S: ProcSource> Mapper<S> {
         self.process(t, k.path)
     }
 
-    /// Maps one ring buffer record. Argument records only feed the exec that follows them.
+    /// Maps one ring buffer record.
     pub fn map(&mut self, raw: &[u8], seq: u64) -> Option<Event> {
         let hdr: Header = read(raw)?;
         let body = match hdr.kind {
-            K_ARGV => {
-                let a: Box<ArgvEv> = Box::new(read(raw)?);
-                let n = (a.argc as usize).min(MAX_ARGS);
-                if self.argv.len() >= PENDING_ARGV_CAP {
-                    self.argv.clear();
-                }
-                self.argv.insert(a.hdr.tid, a.args[..n].iter().map(|s| cstr(s)).collect());
-                return None;
-            }
             K_EXEC => return self.exec(raw, seq),
             K_FORK => {
                 let f: ForkEv = read(raw)?;
@@ -302,12 +296,19 @@ impl<S: ProcSource> Mapper<S> {
         let actor_path = old.as_ref().map(|k| k.path.clone()).unwrap_or_else(|| path.clone());
         let actor = self.process(&t, actor_path);
 
-        let args = self
-            .argv
-            .remove(&e.old_tid)
-            .filter(|a| !a.is_empty())
-            .or_else(|| self.src.cmdline(t.pid))
-            .unwrap_or_else(|| vec![filename.clone()]);
+        let raw_args = &e.args[..(e.args_len as usize).min(e.args.len())];
+        let args = match split_args(raw_args, e.argc as usize) {
+            a if a.iter().all(String::is_empty) => self.src.cmdline(t.pid).unwrap_or_else(|| vec![filename.clone()]),
+            mut a => {
+                // The kernel puts the interpreter and its option in front of a script's path.
+                if script.is_some()
+                    && let Some(i) = a.iter().skip(1).position(|s| *s == filename)
+                {
+                    a.drain(..=i);
+                }
+                a
+            }
+        };
         let target = self.process(&t, path.clone());
         self.remember(t.pid, Known { start: t.start, path });
         Some(Event {
@@ -384,7 +385,6 @@ mod tests {
     fn exec_ev(t: Task, filename: &str, interp: &str, exe: &str, cwd: &str) -> Box<ExecEv> {
         let mut e: Box<ExecEv> = zeroed();
         e.hdr = hdr(K_EXEC, t);
-        e.old_tid = t.pid;
         fill(&mut e.filename, filename);
         fill(&mut e.interp, interp);
         e.exe = kpath(exe);
@@ -392,14 +392,13 @@ mod tests {
         e
     }
 
-    fn argv_ev(t: Task, args: &[&str]) -> Box<ArgvEv> {
-        let mut a: Box<ArgvEv> = zeroed();
-        a.hdr = hdr(K_ARGV, t);
-        a.argc = args.len() as u32;
-        for (i, s) in args.iter().enumerate() {
-            fill(&mut a.args[i], s);
-        }
-        a
+    fn with_args(mut e: Box<ExecEv>, args: &[&str]) -> Box<ExecEv> {
+        let raw: Vec<u8> = args.iter().flat_map(|a| a.bytes().chain([0])).collect();
+        let n = raw.len().min(e.args.len());
+        e.args[..n].copy_from_slice(&raw[..n]);
+        e.args_len = n as u32;
+        e.argc = args.len() as u32;
+        e
     }
 
     #[test]
@@ -407,7 +406,6 @@ mod tests {
         assert_eq!(std::mem::size_of::<Task>(), 48);
         assert_eq!(std::mem::size_of::<Header>(), 64);
         assert_eq!(std::mem::size_of::<KPath>(), 8 + NAME_LEN * PATH_PARTS);
-        assert_eq!(std::mem::size_of::<ArgvEv>() % 8, 0);
         assert_eq!(std::mem::size_of::<ExecEv>() % 8, 0);
     }
 
@@ -417,11 +415,11 @@ mod tests {
     }
 
     #[test]
-    fn exec_joins_argv_and_keeps_invoked_name() {
+    fn exec_carries_arguments_and_keeps_invoked_name() {
         let mut m = mapper(NoProc);
         let sh = task(100, 77, 50, 11, "sh");
-        assert!(m.map(&bytes(&*argv_ev(sh, &["sh", "-c", "echo hi"])), 0).is_none());
-        let ev = m.map(&bytes(&*exec_ev(sh, "/usr/bin/sh", "/usr/bin/sh", "/usr/bin/dash", "/var/lib/x")), 1).unwrap();
+        let exec = exec_ev(sh, "/usr/bin/sh", "/usr/bin/sh", "/usr/bin/dash", "/var/lib/x");
+        let ev = m.map(&bytes(&*with_args(exec, &["sh", "-c", "", "echo hi", ""])), 1).unwrap();
         assert_eq!(ev.seq, 1);
         assert_eq!(ev.time.timestamp(), 1_700_000_005);
         let Body::Exec { target, args, cwd, script } = ev.body else { panic!() };
@@ -429,7 +427,7 @@ mod tests {
         assert_eq!(target.key, ProcKey::new(100, 77));
         assert_eq!(target.parent, Some(ProcKey::new(50, 11)));
         assert_eq!((target.uid, target.euid), (1000, 0));
-        assert_eq!(args, vec!["sh", "-c", "echo hi"]);
+        assert_eq!(args, vec!["sh", "-c", "", "echo hi", ""], "empty arguments keep their place");
         assert_eq!(cwd.as_deref(), Some("/var/lib/x"));
         assert!(script.is_none());
         assert!(target.signing.is_unsigned() && target.responsible.is_none());
@@ -447,8 +445,32 @@ mod tests {
         let Body::Exec { target, script, args, .. } = ev.body else { panic!() };
         assert_eq!(target.path, "/bin/sh");
         assert_eq!(script.as_deref(), Some("/tmp/w/stage.sh"));
-        assert_eq!(args, vec!["./stage.sh"], "without an argv record the filename stands in");
+        assert_eq!(args, vec!["./stage.sh"], "without arguments the filename stands in");
         assert_eq!(ev.actor.path, "/tmp/w/.cache/payload", "the actor is the image before exec");
+    }
+
+    #[test]
+    fn script_arguments_start_at_the_script() {
+        let mut m = mapper(NoProc);
+        let t = task(7, 1, 1, 1, "stage.sh");
+        let mut args = |argv: &[&str]| {
+            let exec = exec_ev(t, "./stage.sh", "/bin/sh", "/usr/bin/dash", "/tmp/w");
+            let Body::Exec { args, .. } = m.map(&bytes(&*with_args(exec, argv)), 0).unwrap().body else { panic!() };
+            args
+        };
+        assert_eq!(args(&["/bin/sh", "./stage.sh", "a"]), vec!["./stage.sh", "a"]);
+        assert_eq!(args(&["/bin/sh", "-e", "./stage.sh", "./stage.sh"]), vec!["./stage.sh", "./stage.sh"]);
+    }
+
+    #[test]
+    fn arguments_past_the_buffer_are_cut() {
+        let mut m = mapper(NoProc);
+        let long = "x".repeat(ARG_CHUNK * ARG_CHUNKS);
+        let exec = exec_ev(task(7, 1, 1, 1, "true"), "/bin/true", "/bin/true", "/bin/true", "/");
+        let ev = m.map(&bytes(&*with_args(exec, &["true", &long, "lost"])), 0).unwrap();
+        let Body::Exec { args, .. } = ev.body else { panic!() };
+        assert_eq!(args.len(), 2);
+        assert_eq!(args[1].len(), ARG_CHUNK * ARG_CHUNKS - "true ".len());
     }
 
     #[test]

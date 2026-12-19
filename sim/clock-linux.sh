@@ -13,7 +13,7 @@ SERVER=$!
 trap 'kill $AGENT $SERVER 2>/dev/null || true; wait 2>/dev/null || true; rm -rf "$W"' EXIT
 ./crates/agent-linux/target/release/nightjar-agent-linux run --host clock --server "$URL" --spool "$W/spool" >"$W/agent.log" 2>&1 &
 AGENT=$!
-python3 - "$URL" "$W" <<'PY' || { echo "--- agent log"; tail -20 "$W/agent.log"; exit 1; }
+python3 - "$URL" "$W" <<'PY' || { echo "--- agent log"; tail -20 "$W/agent.log"; echo "--- server log"; tail -20 "$W/server.log"; exit 1; }
 import json, os, subprocess, sys, time, urllib.request
 from datetime import datetime
 
@@ -26,20 +26,22 @@ def until(what, fn, limit=30):
     while time.monotonic() < end:
         try:
             got = fn()
-        except OSError:
-            got = None
+            last = "nothing yet"
+        except OSError as e:
+            got, last = None, e
         if got:
             return got
         time.sleep(0.1)
-    sys.exit(f"timed out waiting for {what}")
+    sys.exit(f"timed out waiting for {what} ({last})")
 
 
 def run(name):
     marker = f"nj-clock-{name}-{os.getpid()}"
     wall = time.time()
     subprocess.run(["bash", "-c", ":", marker], check=True)
-    time.sleep(1)
-    return name, marker, wall
+    # The server pulls back times that are ahead of its own clock, so the event has to arrive
+    # before the clock moves again.
+    return name, until(f"the event from '{name}'", lambda: event_time(marker)) - wall
 
 
 def event_time(marker):
@@ -47,7 +49,7 @@ def event_time(marker):
     req.add_header("Authorization", "Bearer " + os.environ["NIGHTJAR_ADMIN_TOKEN"])
     for e in json.load(urllib.request.urlopen(req)):
         if marker in e["args"]:
-            return datetime.fromisoformat(e["time"]).timestamp()
+            return datetime.strptime(e["time"][:26].rstrip("Z") + "+0000", "%Y-%m-%dT%H:%M:%S.%f%z").timestamp()
 
 
 until("the collector", lambda: "collecting" in open(f"{work}/agent.log").read())
@@ -60,8 +62,7 @@ finally:
     time.clock_settime(time.CLOCK_REALTIME, time.monotonic() + offset)
 runs.append(run("restored"))
 failed = 0
-for name, marker, wall in runs:
-    off = until(f"the event from '{name}'", lambda: event_time(marker)) - wall
+for name, off in runs:
     good = abs(off) < 1
     failed += not good
     print(f"{'PASS' if good else 'FAIL'}  clock {name}: event time is off by {off:.3f} s", flush=True)

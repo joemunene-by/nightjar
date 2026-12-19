@@ -23,8 +23,7 @@ Both crates have their own `[workspace]` table and are not members of the root w
 
 | Kernel hook | Event |
 | --- | --- |
-| `syscalls:sys_enter_execve`, `sys_enter_execveat` | argv (up to 24 arguments of 383 bytes), joined to the exec below |
-| raw tracepoint `sched_process_exec` | `exec`: new image path, argv, working directory, script path for `#!` scripts |
+| raw tracepoint `sched_process_exec` | `exec`: new image path, arguments, working directory, script path for `#!` scripts |
 | raw tracepoint `sched_process_fork` | `fork` (new processes only, threads are skipped) |
 | raw tracepoint `sched_process_exit` | `exit`: exit code, or the signal that killed it |
 | kprobe `security_path_mknod` | `file_create` (regular files) |
@@ -38,7 +37,8 @@ Both crates have their own `[workspace]` table and are not members of the root w
 
 Paths are rebuilt in the kernel by walking dentries and crossing mount points, so they are
 absolute and free of races with short-lived processes. The working directory comes from
-`task->fs->pwd` the same way. Writes under `/proc`, `/sys` and terminals are dropped as noise,
+`task->fs->pwd` the same way. Arguments are read from the new program's own memory, where the kernel
+has just put them, so the process that called exec cannot change them afterwards. Writes under `/proc`, `/sys` and terminals are dropped as noise,
 except cgroup `release_agent` files.
 
 ### Process identity
@@ -191,13 +191,13 @@ Read from the running kernel on 18 December 2026:
 
 - All six kprobe targets exist in `/proc/kallsyms`: `filp_flush`, `filp_close`, `security_path_mknod`, `security_path_rename`, `security_path_unlink`, `security_ptrace_access_check`.
 - The `sock:inet_sock_set_state` field offsets in `/sys/kernel/tracing/events/.../format` match the ones the collector uses: oldstate 16, newstate 20, sport 24, dport 26, family 28, protocol 30, saddr 32, daddr 36, saddr_v6 40, daddr_v6 56.
-- The `argv` offset is 24 for `sys_enter_execve` and 32 for `sys_enter_execveat`, as the collector assumes.
 - `CONFIG_BPF_SYSCALL`, `CONFIG_BPF_JIT`, `CONFIG_BPF_EVENTS`, `CONFIG_KPROBES`, `CONFIG_FTRACE_SYSCALLS` and `CONFIG_DEBUG_INFO_BTF` are all enabled, and `/sys/kernel/btf/vmlinux` is present.
 - The `dummy` module used by the simulation has no dependencies.
 
 Run live on 19 December 2026, with the server and collector built in release mode on that machine:
 
-- The verifier accepts all 13 programs and every probe attaches.
+- The verifier accepts all 13 programs (11 since arguments moved into the exec record) and every
+  probe attaches.
 - `sim/linux.sh` followed by `sim/check.py`:
 
 ```
@@ -207,6 +207,10 @@ Run live on 19 December 2026, with the server and collector built in release mod
 - Exit statuses arrive as recorded: 0 and 1 for normal exits, 137 for a process killed by
   SIGKILL and 143 for SIGTERM.
 - The collector stops cleanly on SIGINT and SIGTERM and flushes what it holds.
+
+`sim/args-linux.sh` runs short-lived commands on a busy machine and checks that each one is recorded
+with its arguments. Before 0.1.0 they were read when execve was called, through a tracepoint that
+kernel 7.0 could skip under load, and some commands arrived with only their path.
 
 The first live run found four faults that synthetic tests could not:
 
@@ -224,7 +228,7 @@ The first live run found four faults that synthetic tests could not:
 
 ## Limits
 
-- Arguments longer than 383 bytes are cut, and only the first 24 are kept.
+- Only the first 8192 bytes of a command's arguments are kept.
 - `file_write` reports a close of a file that was opened for writing, whether or not anything
   was written.
 - Paths deeper than 24 components (mount crossings count as one each), or with a component over 63 bytes, are truncated; a

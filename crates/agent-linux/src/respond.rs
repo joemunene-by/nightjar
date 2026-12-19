@@ -267,9 +267,17 @@ fn take(dir: &File, name: &OsStr, src: &mut File, staged: &Path) -> Result<File>
         if unsafe { libc::renameat(dir.as_raw_fd(), c_name.as_ptr(), libc::AT_FDCWD, c_staged.as_ptr()) } == 0 {
             let got = std::fs::symlink_metadata(staged)?;
             if !same(got.dev(), got.ino()) {
+                // musl, used for the static release builds, has no renameat2 function.
                 // SAFETY: as above, with the two paths swapped.
                 let rc = unsafe {
-                    libc::renameat2(libc::AT_FDCWD, c_staged.as_ptr(), dir.as_raw_fd(), c_name.as_ptr(), libc::RENAME_NOREPLACE)
+                    libc::syscall(
+                        libc::SYS_renameat2,
+                        libc::AT_FDCWD,
+                        c_staged.as_ptr(),
+                        dir.as_raw_fd(),
+                        c_name.as_ptr(),
+                        libc::RENAME_NOREPLACE,
+                    )
                 };
                 ensure!(rc == 0, "the file was replaced while it was being moved, and the replacement could not be put back");
                 bail!("the file was replaced while it was being moved");

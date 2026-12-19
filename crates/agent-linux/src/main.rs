@@ -26,7 +26,7 @@ use anyhow::{Context, Result};
 use clap::{Parser, Subcommand};
 
 #[derive(Parser)]
-#[command(name = "nightjar-agent-linux", about = "Nightjar Linux telemetry agent (eBPF)")]
+#[command(name = "nightjar-agent-linux", version, about = "Nightjar Linux telemetry agent (eBPF)")]
 struct Cli {
     /// Host name stamped on every event. Defaults to the machine's node name.
     #[arg(long, global = true)]

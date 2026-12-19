@@ -13,6 +13,7 @@ usage() {
 Usage: $0 [options]
 
   --binary PATH           agent binary (default: target/release/nightjar-agent)
+  --notices FILE          licence notices of the libraries in the binary
   --out DIR               output directory (default: target/pkg)
   --sign-app IDENTITY     codesign the agent, e.g. "Developer ID Application: Name (TEAMID)"
   --sign-installer ID     sign the .pkg, e.g. "Developer ID Installer: Name (TEAMID)"
@@ -21,10 +22,11 @@ EOF
 
 binary="$repo/target/release/nightjar-agent"
 out="$repo/target/pkg"
-sign_app='' sign_installer=''
+notices='' sign_app='' sign_installer=''
 while [ $# -gt 0 ]; do
 	case $1 in
 		--binary) binary=${2:?}; shift 2 ;;
+		--notices) notices=${2:?}; shift 2 ;;
 		--out) out=${2:?}; shift 2 ;;
 		--sign-app) sign_app=${2:?}; shift 2 ;;
 		--sign-installer) sign_installer=${2:?}; shift 2 ;;
@@ -52,6 +54,8 @@ cp "$here/uninstall.sh" "$app/uninstall.sh"
 cp "$here/agent.env.example" "$app/agent.env.example"
 cp "$here/$LABEL.plist" "$here/$ISOLATION_LABEL.plist" "$app/share/"
 cp "$here/nightjar.newsyslog.conf" "$app/share/nightjar.newsyslog.conf"
+cp "$repo/LICENSE" "$app/share/LICENSE"
+if [ -n "$notices" ]; then cp "$notices" "$app/share/THIRD_PARTY_LICENSES.txt"; fi
 cp "$here/scripts/preinstall" "$here/scripts/postinstall" "$work/scripts/"
 
 find "$app" -type d -exec chmod 0755 {} +

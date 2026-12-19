@@ -9,7 +9,7 @@ StartLimitBurst=5
 [Service]
 Type=exec
 EnvironmentFile=/etc/nightjar/server.env
-ExecStart=/usr/local/bin/nightjar-server --listen 127.0.0.1:8740 --db /var/lib/nightjar/nightjar.db --rules /etc/nightjar/rules
+ExecStart=/usr/local/bin/nightjar-server --listen 127.0.0.1:8740 --db /var/lib/nightjar/nightjar.db --rules /etc/nightjar/rules --console /usr/local/share/nightjar/console
 TimeoutStopSec=20
 Restart=on-failure
 RestartSec=5
