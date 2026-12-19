@@ -52,6 +52,13 @@ before and after exec share it, and the exec event carries the new path and argu
 Signing fields are always empty on Linux, so `unsigned` is true for every Linux process. Rules
 written for macOS that use `unsigned` will treat every Linux binary as unsigned.
 
+### Event times
+
+The kernel stamps events with time since boot. The agent adds the wall-clock time of boot, which it
+measures again before each batch, so event times follow a corrected system clock. Shifts under
+0.1 seconds are ignored, to keep a process's start time the same in all its events. Events already
+sent before a correction keep the time the clock showed then.
+
 ### Kernel compatibility without CO-RE
 
 The Rust BPF toolchain does not emit CO-RE relocations, so the agent reads the offsets of the
