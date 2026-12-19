@@ -86,15 +86,11 @@ jobs:
           RUSTUP_TOOLCHAIN="$BPF_TOOLCHAIN" python3 tools/release_archive.py --platform linux-${{ matrix.arch }} --target "$TARGET" \
             --console console/dist --manifest Cargo.toml --manifest crates/agent-linux/Cargo.toml --manifest crates/agent-linux-ebpf/Cargo.toml --out dist \
             "target/$TARGET/release/nightjar-server" "crates/agent-linux/target/$TARGET/release/nightjar-agent-linux"
-      # From here on only the files inside the archive are used, at the paths the checks expect.
       - name: The archive runs on its own
-        id: unpack
         run: |
           mkdir unpacked && tar -xzf dist/*.tar.gz -C unpacked --strip-components=1
           file unpacked/nightjar-server unpacked/nightjar-agent-linux | tee /dev/stderr | grep -vE 'static(ally|-pie) linked' && exit 1
           unpacked/nightjar-server --version && unpacked/nightjar-agent-linux --version
-          install -D unpacked/nightjar-server target/release/nightjar-server
-          install -D unpacked/nightjar-agent-linux crates/agent-linux/target/release/nightjar-agent-linux
           cd unpacked
           NIGHTJAR_AGENT_TOKEN=$(openssl rand -hex 16) NIGHTJAR_ADMIN_TOKEN=$(openssl rand -hex 16) ./nightjar-server --db "$RUNNER_TEMP/t.db" &
           curl -sSf --retry 20 --retry-connrefused --retry-delay 1 http://127.0.0.1:8740/ | grep -i '<title>'
@@ -104,17 +100,48 @@ jobs:
           for image in debian:11-slim almalinux:8 alpine:3; do
             docker run --rm -v "$PWD/unpacked:/n:ro" "$image" sh -c '/n/nightjar-server --version && /n/nightjar-agent-linux --version'
           done
-      - run: uname -r && sudo bash sim/respond-linux.sh
-      - run: sudo bash sim/linux-live-check.sh
-        if: ${{ !cancelled() && steps.unpack.outcome == 'success' }}
-      - run: sudo bash sim/isolate-linux.sh
-        if: ${{ !cancelled() && steps.unpack.outcome == 'success' }}
-      - run: sudo bash sim/clock-linux.sh
-        if: ${{ !cancelled() && steps.unpack.outcome == 'success' }}
       - uses: actions/upload-artifact@v7.0.2
         with:
           name: release-linux-${{ matrix.arch }}
           path: dist/*
+
+  linux-live:
+    name: live on ${{ matrix.runner }}
+    needs: linux
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { runner: ubuntu-latest, arch: x86_64 }
+          - { runner: ubuntu-24.04-arm, arch: aarch64 }
+          # These two run kernel 6.8.
+          - { runner: ubuntu-22.04, arch: x86_64 }
+          - { runner: ubuntu-22.04-arm, arch: aarch64 }
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/download-artifact@v8.0.2
+        with:
+          name: release-linux-${{ matrix.arch }}
+          path: dist
+      - name: Unpack to where the checks look for the programs
+        id: unpack
+        run: |
+          uname -r
+          mkdir unpacked && tar -xzf dist/*.tar.gz -C unpacked --strip-components=1
+          install -D unpacked/nightjar-server target/release/nightjar-server
+          install -D unpacked/nightjar-agent-linux crates/agent-linux/target/release/nightjar-agent-linux
+      - run: sudo bash sim/respond-linux.sh
+        if: ${{ !cancelled() && steps.unpack.outcome == 'success' }}
+      - run: sudo bash sim/linux-live-check.sh
+        if: ${{ !cancelled() && steps.unpack.outcome == 'success' }}
+      - run: sudo bash sim/isolate-linux.sh
+        if: ${{ !cancelled() && steps.unpack.outcome == 'success' }}
+      - run: sudo bash sim/args-linux.sh
+        if: ${{ !cancelled() && steps.unpack.outcome == 'success' }}
+      - run: sudo bash sim/clock-linux.sh
+        if: ${{ !cancelled() && steps.unpack.outcome == 'success' }}
 
   macos:
     name: macos (universal)
@@ -188,7 +215,7 @@ jobs:
 
   draft:
     name: collect
-    needs: [linux, macos, image]
+    needs: [linux-live, macos, image]
     runs-on: ubuntu-latest
     permissions:
       contents: write
