@@ -88,6 +88,7 @@ jobs:
             "target/$TARGET/release/nightjar-server" "crates/agent-linux/target/$TARGET/release/nightjar-agent-linux"
       # From here on only the files inside the archive are used, at the paths the checks expect.
       - name: The archive runs on its own
+        id: unpack
         run: |
           mkdir unpacked && tar -xzf dist/*.tar.gz -C unpacked --strip-components=1
           file unpacked/nightjar-server unpacked/nightjar-agent-linux | tee /dev/stderr | grep -vE 'static(ally|-pie) linked' && exit 1
@@ -105,11 +106,11 @@ jobs:
           done
       - run: uname -r && sudo bash sim/respond-linux.sh
       - run: sudo bash sim/linux-live-check.sh
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.unpack.outcome == 'success' }}
       - run: sudo bash sim/isolate-linux.sh
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.unpack.outcome == 'success' }}
       - run: sudo bash sim/clock-linux.sh
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.unpack.outcome == 'success' }}
       - uses: actions/upload-artifact@v7.0.2
         with:
           name: release-linux-${{ matrix.arch }}
