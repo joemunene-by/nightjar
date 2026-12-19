@@ -202,7 +202,7 @@ def flag(host):
 
 def exec_key(marker):
     rows = api("GET", "/api/v1/hosts/direct/events?kind=exec&limit=500")
-    return next((e["target"]["key"] for e in rows if marker in e.get("target", {}).get("args", [])), None)
+    return next((e["target"]["key"] for e in rows if marker in e["args"]), None)
 
 
 until("both agents", lambda: {h["name"] for h in api("GET", "/api/v1/hosts")} >= {"direct", "proxied"})
