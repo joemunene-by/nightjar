@@ -241,10 +241,22 @@ mod tests {
         std::net::TcpStream::connect_timeout(&addr.parse().unwrap(), Duration::from_secs(3)).is_ok()
     }
 
+    /// Reads the whole reply, so that the next call cannot be answered by bytes left over from it.
     fn fetches(s: &mut std::net::TcpStream) -> bool {
         use std::io::{Read, Write};
         s.set_read_timeout(Some(Duration::from_secs(4))).unwrap();
-        s.write_all(b"HEAD / HTTP/1.1\r\nHost: 1.1.1.1\r\n\r\n").is_ok() && matches!(s.read(&mut [0; 64]), Ok(n) if n > 0)
+        if s.write_all(b"HEAD / HTTP/1.1\r\nHost: 1.1.1.1\r\n\r\n").is_err() {
+            return false;
+        }
+        let mut reply = Vec::new();
+        let mut buf = [0; 4096];
+        while !reply.ends_with(b"\r\n\r\n") {
+            match s.read(&mut buf) {
+                Ok(n) if n > 0 => reply.extend_from_slice(&buf[..n]),
+                _ => return false,
+            }
+        }
+        true
     }
 
     fn until(what: &str, f: impl Fn() -> bool) {
@@ -301,7 +313,7 @@ mod tests {
         pass("isolation that would cut off the server is undone");
 
         let mut session = std::net::TcpStream::connect("1.1.1.1:80").unwrap();
-        assert!(fetches(&mut session));
+        assert!(fetches(&mut session) && fetches(&mut session), "the session can be used more than once");
         println!("      {}", isolate(SERVER, &[], dir, false).unwrap());
         assert!(blocked());
         pass("isolated: other addresses are blocked");
