@@ -171,7 +171,8 @@ jobs:
         run: |
           python3 tools/release_archive.py --platform macos-universal --target aarch64-apple-darwin \
             --console console/dist --manifest Cargo.toml --out dist universal/nightjar-agent universal/nightjar-server
-          packaging/macos/build-pkg.sh --binary universal/nightjar-agent --out dist
+          tar -xzOf dist/*.tar.gz '*/THIRD_PARTY_LICENSES.txt' > "$RUNNER_TEMP/notices.txt"
+          packaging/macos/build-pkg.sh --binary universal/nightjar-agent --notices "$RUNNER_TEMP/notices.txt" --out dist
       - name: The archive runs on its own
         run: |
           mkdir unpacked && tar -xzf dist/*.tar.gz -C unpacked --strip-components=1
@@ -186,6 +187,7 @@ jobs:
           sudo installer -pkg dist/*.pkg -target /
           app="/Library/Application Support/Nightjar"
           "$app/bin/nightjar-agent" --version
+          test -s "$app/share/LICENSE" && test -s "$app/share/THIRD_PARTY_LICENSES.txt"
           launchctl print system/io.github.joemunene-by.nightjar.isolation | grep 'last exit code = 0'
           sudo "$app/uninstall.sh"
           test ! -e "$app" && test ! -e /var/db/nightjar && ! ls /Library/LaunchDaemons | grep nightjar
