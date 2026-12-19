@@ -118,7 +118,13 @@ impl Sink {
     }
 }
 
-pub async fn run(host: &str, out: Option<PathBuf>, ship: Option<ship::ShipConfig>, bpf: Option<PathBuf>) -> Result<()> {
+pub async fn run(
+    host: &str,
+    out: Option<PathBuf>,
+    ship: Option<ship::ShipConfig>,
+    bpf: Option<PathBuf>,
+    isolate_dry_run: bool,
+) -> Result<()> {
     let mut ebpf = load(bpf)?;
     let ring = RingBuf::try_from(ebpf.take_map("EVENTS").context("EVENTS map missing")?)?;
     // SAFETY: the ring buffer owns its map fd and keeps it open until it is dropped with `ring`.
@@ -129,7 +135,8 @@ pub async fn run(host: &str, out: Option<PathBuf>, ship: Option<ship::ShipConfig
         (Some(cfg), _) => {
             let (tx, rx) = tokio::sync::mpsc::channel(20_000);
             let (atx, mut arx) = tokio::sync::mpsc::channel(64);
-            let responder = std::sync::Arc::new(respond::Responder::new(&cfg.url, cfg.token.clone(), cfg.spool.clone())?);
+            let responder =
+                std::sync::Arc::new(respond::Responder::new(&cfg.url, cfg.token.clone(), cfg.spool.clone(), isolate_dry_run)?);
             let shipper = ship::Shipper::new(cfg)?;
             shipper_task = Some(tokio::spawn(shipper.run(rx, atx)));
             tokio::spawn(async move {

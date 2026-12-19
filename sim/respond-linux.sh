@@ -12,7 +12,7 @@ AGENT=
 ./target/release/nightjar-server --listen "${URL#http://}" --db "$W/nj.db" --rules rules --console /nonexistent >"$W/server.log" 2>&1 &
 SERVER=$!
 trap 'kill $AGENT $SERVER 2>/dev/null || true; wait 2>/dev/null || true; rm -rf "$W" "$S"' EXIT
-./crates/agent-linux/target/release/nightjar-agent-linux run --server "$URL" --spool "$W/spool" >"$W/agent.log" 2>&1 &
+./crates/agent-linux/target/release/nightjar-agent-linux run --isolate-dry-run --server "$URL" --spool "$W/spool" >"$W/agent.log" 2>&1 &
 AGENT=$!
 python3 - "$URL" "$W" "$S" <<'PY' || { echo "--- agent log"; tail -20 "$W/agent.log"; exit 1; }
 import hashlib, json, os, shutil, subprocess, sys, time, urllib.request
@@ -86,7 +86,7 @@ for path in ("/usr/bin/env", "/etc/passwd", "/etc/mtab"):
     ok, msg, _ = act({"action": "quarantine_file", "path": path})
     check(f"refuse {path}", not ok and os.lstat(path).st_ino == before.st_ino, msg)
 ok, msg, _ = act({"action": "isolate_host"})
-check("isolate is declined", not ok, msg)
+check("isolate dry run loads nothing", not ok and "dry run" in msg, msg)
 sys.exit(1 if failed else 0)
 PY
 echo "all response checks passed"

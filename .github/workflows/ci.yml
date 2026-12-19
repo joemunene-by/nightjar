@@ -96,3 +96,6 @@ jobs:
       - name: Attack simulation against the running kernel
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: sudo bash sim/linux-live-check.sh
+      - name: Isolation in private network namespaces
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: sudo bash sim/isolate-linux.sh

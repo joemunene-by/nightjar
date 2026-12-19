@@ -1,4 +1,4 @@
-//! Carries out response actions from the server: kill a process, quarantine a file.
+//! Carries out response actions from the server: kill, quarantine, isolate and release.
 
 use std::ffi::{CString, OsStr};
 use std::fs::File;
@@ -7,12 +7,13 @@ use std::os::fd::{AsRawFd, FromRawFd, OwnedFd, RawFd};
 use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 use anyhow::{Context, Result, bail, ensure};
 use chrono::Utc;
 use nightjar_proto::{Action, ProcKey};
 
+use crate::isolate;
 use crate::report::Reporter;
 
 const STATE_DIR: &str = "/var/lib/nightjar";
@@ -40,15 +41,22 @@ pub struct Responder {
     spool: PathBuf,
     state_dir: PathBuf,
     reporter: Reporter,
+    server_url: String,
+    isolate_dry_run: bool,
+    /// Actions run concurrently, and an isolation that rolls back must not undo a later one.
+    firewall: Mutex<()>,
 }
 
 impl Responder {
-    pub fn new(server_url: &str, token: String, spool: PathBuf) -> Result<Self> {
+    pub fn new(server_url: &str, token: String, spool: PathBuf, isolate_dry_run: bool) -> Result<Self> {
         Ok(Self {
             own_pid: std::process::id() as i32,
             spool,
             state_dir: STATE_DIR.into(),
             reporter: Reporter::new(server_url, token)?,
+            server_url: server_url.to_string(),
+            isolate_dry_run,
+            firewall: Mutex::new(()),
         })
     }
 
@@ -61,8 +69,13 @@ impl Responder {
         match action {
             Action::KillProcess { pid, key, .. } => self.kill(*pid, key),
             Action::QuarantineFile { path, .. } => self.quarantine(Path::new(path)),
-            Action::IsolateHost { .. } | Action::ReleaseHost { .. } => {
-                bail!("{} is not supported by the Linux agent yet", action.name())
+            Action::IsolateHost { allow, .. } => {
+                let _one = self.firewall.lock().unwrap_or_else(|e| e.into_inner());
+                isolate::isolate(&self.server_url, allow, self.isolate_dry_run)
+            }
+            Action::ReleaseHost { .. } => {
+                let _one = self.firewall.lock().unwrap_or_else(|e| e.into_inner());
+                isolate::release(self.isolate_dry_run)
             }
         }
     }
@@ -326,7 +339,7 @@ mod tests {
     use std::process::{Child, Command};
 
     fn responder(dir: &Path) -> Responder {
-        let mut r = Responder::new("http://127.0.0.1:9", "t".into(), dir.join("spool")).unwrap();
+        let mut r = Responder::new("http://127.0.0.1:9", "t".into(), dir.join("spool"), true).unwrap();
         r.state_dir = dir.join("state");
         r
     }
