@@ -134,6 +134,11 @@ Each `step` line names the rule it should raise. The steps write only comment-on
 and remove them again, connect only to a closed port on 127.0.0.1, and unload the kernel module
 they load (`dummy` by default, change it with `NJ_SIM_MODULE`).
 
+`sudo bash sim/linux-live-check.sh` does all of it in one go: it starts a throwaway server and the
+collector from the release builds, runs the simulation, and fails unless every technique is
+detected exactly once with nothing unexpected. CI runs it on every push against the runner's own
+kernel (16/16 on 7.0.0-1024-azure, 19 December 2026).
+
 ## Checked on a real kernel
 
 On Linux Mint 22 (kernel 6.8.0-38-generic, Ubuntu 24.04 base, Intel Celeron N4100, 4 GB of memory).

@@ -28,7 +28,7 @@ Unless a figure names another machine, it comes from a Mac mini with an Apple M4
 13/13 techniques detected exactly once, 0 unexpected, 0 from other activity
 ```
 
-**Live detection on Linux.** `sim/linux.sh` re-enacts 16 techniques on a laptop running Linux Mint 22 (kernel 6.8, Intel Celeron N4100, 4 GB), with the eBPF collector and server built there in release mode. Details, and the faults the first run found, are in [docs/linux.md](docs/linux.md#checked-on-a-real-kernel).
+**Live detection on Linux.** `sim/linux.sh` re-enacts 16 techniques on a laptop running Linux Mint 22 (kernel 6.8, Intel Celeron N4100, 4 GB), with the eBPF collector and server built there in release mode. Details, and the faults the first run found, are in [docs/linux.md](docs/linux.md#checked-on-a-real-kernel). The same check runs in CI on every push, on kernel 7.0.
 
 ```
 16/16 techniques detected exactly once, 0 unexpected, 0 from other activity
@@ -61,7 +61,7 @@ On Linux, `sim/respond-linux.sh` runs in CI against the runner's own kernel (7.0
 | Web console (`console`) | Working against a live server |
 | Response: kill, quarantine | Proven live on macOS, and on Linux in CI (kernel 7.0) |
 | Response: host isolation | Ruleset generated and syntax-checked; not yet loaded on a live machine; macOS only |
-| Linux collector (`crates/agent-linux`, eBPF) | Proven live on kernel 6.8 (Linux Mint 22) |
+| Linux collector (`crates/agent-linux`, eBPF) | Proven live on kernel 6.8 (Linux Mint 22) and 7.0 (CI) |
 
 ## Quick start
 
