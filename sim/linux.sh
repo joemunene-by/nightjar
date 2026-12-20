@@ -13,6 +13,11 @@ step curl-or-wget-piped-to-shell "curl reads a local script and pipes it to sh"
 printf 'echo stage one ran\n' > "$W/install.sh"
 bash -c "curl -s file://$W/install.sh | sh" >/dev/null
 
+step shell-fed-by-download "curl feeds a bare sh, with no pipe in any command line"
+# The padding is larger than a pipe holds, so curl cannot finish before sh has started reading.
+{ echo 'echo stage one ran'; printf '#%.0s' {1..200000}; echo; } > "$W/prompt.sh"
+curl -s "file://$W/prompt.sh" | sh >/dev/null
+
 step shell-outbound-tcp-connection "bash opens /dev/tcp to a closed loopback port"
 printf 'exec 3<>/dev/tcp/127.0.0.1/9\n' | bash 2>/dev/null
 
