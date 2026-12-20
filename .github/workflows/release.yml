@@ -76,6 +76,10 @@ jobs:
           tar -xf "$RUNNER_TEMP/bpf-linker.tar.zst" -C "$HOME/.local/bin"
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
           echo "CC_${TARGET//-/_}=musl-gcc" >> "$GITHUB_ENV"
+      # The compiler on recent Ubuntu runners targets processors with AVX2 unless told otherwise.
+      - name: Build for every x86_64 processor
+        if: matrix.arch == 'x86_64'
+        run: echo "CFLAGS_${TARGET//-/_}=-march=x86-64 -mtune=generic" >> "$GITHUB_ENV"
       - name: Build
         run: |
           (cd crates/agent-linux-ebpf && RUSTUP_TOOLCHAIN="$BPF_TOOLCHAIN" cargo build --release --locked)
@@ -94,6 +98,16 @@ jobs:
           cd unpacked
           NIGHTJAR_AGENT_TOKEN=$(openssl rand -hex 16) NIGHTJAR_ADMIN_TOKEN=$(openssl rand -hex 16) ./nightjar-server --db "$RUNNER_TEMP/t.db" &
           curl -sSf --retry 20 --retry-connrefused --retry-delay 1 http://127.0.0.1:8740/ | grep -i '<title>'
+          kill %1
+      - name: Processors without AVX can run it
+        if: matrix.arch == 'x86_64'
+        run: |
+          tools/check_baseline_cpu.sh unpacked/nightjar-server unpacked/nightjar-agent-linux
+          sudo apt-get install -yq qemu-user
+          cd unpacked
+          NIGHTJAR_AGENT_TOKEN=$(openssl rand -hex 16) NIGHTJAR_ADMIN_TOKEN=$(openssl rand -hex 16) qemu-x86_64 -cpu Nehalem ./nightjar-server --listen 127.0.0.1:8741 --db "$RUNNER_TEMP/old.db" &
+          curl -sSf --retry 30 --retry-connrefused --retry-delay 1 http://127.0.0.1:8741/ | grep -i '<title>'
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8741/api/v1/hosts)" = 401
           kill %1
       - name: The oldest supported distributions can start it
         run: |
