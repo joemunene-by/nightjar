@@ -123,7 +123,9 @@ cargo build --release -p nightjar-agent
 sudo packaging/macos/install.sh --server https://nightjar.example.internal
 ```
 
-The token is read, in order, from `--token-file PATH`, the `NIGHTJAR_AGENT_TOKEN` environment variable (use `sudo --preserve-env=NIGHTJAR_AGENT_TOKEN`), the existing `agent.env`, or a hidden prompt. It is never accepted as a command line argument, so it does not show up in `ps` or shell history.
+The token is read, in order, from `--token-file PATH`, the `NIGHTJAR_AGENT_TOKEN` environment variable, the existing `agent.env`, or a hidden prompt. It is never accepted as a command line argument, so it does not show up in `ps` or shell history.
+
+For an unattended install, use `--token-file` with a file only you can read, and delete the file afterwards. Do not pass the token with `sudo --preserve-env=NIGHTJAR_AGENT_TOKEN`: sudo can write the value of a variable named that way to its log (on Ubuntu and Mint, `/var/log/auth.log`). If you have installed that way, check sudo's log and replace the token if it is there.
 
 `install.sh` refuses to run without root, can be run again at any time (it replaces the files, keeps the existing server, token, host and spool, and restarts the job), and accepts `--no-load` to install without starting. `--destdir DIR` installs into a scratch directory without root or `launchctl`, which is how the scripts are tested.
 
