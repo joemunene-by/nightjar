@@ -94,6 +94,12 @@ fn every_sim_step_raises_exactly_its_rule() {
     s.run(&bc, 202, "/usr/bin/sh", &["sh"]);
     got.insert("curl-or-wget-piped-to-shell", s.take());
 
+    s.file(&sim, &["create", "write"], "/var/lib/nj-sim/prompt.sh");
+    let curl = s.run(&sim, 205, "/usr/bin/curl", &["curl", "-s", "file:///var/lib/nj-sim/prompt.sh"]);
+    s.run(&sim, 206, "/usr/bin/sh", &["sh"]);
+    s.emit(curl, Body::Exit { status: 0, signal: None });
+    got.insert("shell-fed-by-download", s.take());
+
     let b = s.run(&sim, 210, "/usr/bin/bash", &["bash"]);
     s.emit(
         b,
