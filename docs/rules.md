@@ -1,10 +1,10 @@
 # Detection rules
 
-64 rules, generated from `rules` by `nightjar-rules docs`. Each rule has regression fixtures (alerting and near-miss cases) that `nightjar-rules test` runs.
+65 rules, generated from `rules` by `nightjar-rules docs`. Each rule has regression fixtures (alerting and near-miss cases) that `nightjar-rules test` runs.
 
 Logic: single matches one event, sequence links ordered events inside a time window, threshold counts matching events.
 
-## Execution (9)
+## Execution (10)
 
 | Rule | Title | Platform | Severity | Logic | Techniques | False positives |
 |---|---|---|---|---|---|---|
@@ -16,6 +16,7 @@ Logic: single matches one event, sequence links ordered events inside a time win
 | `launchctl-load-from-unusual-path` | launchctl loaded a plist from a temporary or user document folder | macos | high | single | [T1569.001](https://attack.mitre.org/techniques/T1569/001/), [T1543.001](https://attack.mitre.org/techniques/T1543/001/) | Developers testing a launchd job from a working copy before installing it. |
 | `osascript-jxa-objc-bridge` | JavaScript for Automation calling native APIs through the ObjC bridge | macos | high | single | [T1059.007](https://attack.mitre.org/techniques/T1059/007/), [T1106](https://attack.mitre.org/techniques/T1106/) | Power users automating apps with JXA that reaches into Cocoa (clipboard or file managers). |
 | `reverse-shell-command-line` | Reverse shell command line | macos, linux | critical | single | [T1059.004](https://attack.mitre.org/techniques/T1059/004/), [T1059.006](https://attack.mitre.org/techniques/T1059/006/) | Penetration tests and CTF practice on the machine. |
+| `shell-fed-by-download` | Shell waiting for input while curl or wget downloads | linux | high | sequence | [T1059.004](https://attack.mitre.org/techniques/T1059/004/), [T1105](https://attack.mitre.org/techniques/T1105/) | Installer one-liners run by hand from vendor documentation (rustup, Docker, Homebrew on Linux). Opening and leaving a plain shell, then downloading a file from the same terminal within 30 seconds. |
 | `shell-outbound-tcp-connection` | Shell opened an outbound TCP connection | linux | high | single | [T1059.004](https://attack.mitre.org/techniques/T1059/004/), [T1071](https://attack.mitre.org/techniques/T1071/) | Health-check scripts that use bash /dev/tcp instead of curl or nc to probe a port. |
 
 ## Persistence (12)
