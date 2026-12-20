@@ -2,7 +2,7 @@
 
 ## 0.1.1
 
-Fixes the Linux x86_64 server, which stopped at startup with "Illegal instruction" on processors without AVX, such as many Celeron and Pentium models and most PCs from before 2011. If 0.1.0 starts on your machine you can stay on it: nothing else has changed. The Linux agent, the ARM files, the macOS files and the Docker image did not have the problem.
+Fixes the Linux x86_64 server, which could stop with "Illegal instruction" on processors without AVX2. That covers many Celeron and Pentium models and most PCs from before 2013. If you run the Linux x86_64 server from 0.1.0 on one of those, please update, even if it seems to work. The Linux agent, the ARM files, the macOS files and the Docker image did not have the problem, and nothing else has changed.
 
 What Nightjar does, and what to know before installing it, is in the [0.1.0 notes](https://github.com/joemunene-by/nightjar/releases/tag/v0.1.0).
 
