@@ -2,7 +2,7 @@
 
 use std::ffi::{c_int, c_void};
 use std::io::Read;
-use std::os::unix::fs::{MetadataExt, PermissionsExt};
+use std::os::unix::fs::{MetadataExt, OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result, bail, ensure};
@@ -65,6 +65,7 @@ impl Responder {
                 let _one = self.firewall.lock().unwrap_or_else(|e| e.into_inner());
                 isolate::release(&self.state_dir, self.isolate_dry_run)
             }
+            Action::RestoreFile { sha256, path, .. } => self.restore(sha256, path),
         }
     }
 
@@ -117,6 +118,42 @@ impl Responder {
         std::fs::write(&sidecar, serde_json::to_vec_pretty(&entries)?)?;
         std::fs::set_permissions(&sidecar, std::fs::Permissions::from_mode(0o600))?;
         Ok(format!("quarantined {} as {}", path.display(), dest.display()))
+    }
+
+    fn restore(&self, digest: &str, original: &str) -> Result<String> {
+        let qdir = self.state_dir.join("quarantine");
+        let rec = crate::held::find(&qdir, digest, original)?;
+        let real = check_location(&rec.resolved, &self.own_files(), "restore")?;
+        ensure!(real == rec.resolved, "{} now resolves to {}; restore refused", rec.resolved.display(), real.display());
+        let held = qdir.join(digest);
+        ensure!(sha256_file(&held)? == digest, "the quarantined copy no longer matches its digest");
+
+        let mut out =
+            std::fs::OpenOptions::new().write(true).create_new(true).mode(0o600).custom_flags(libc::O_NOFOLLOW).open(&real).map_err(
+                |e| match e.kind() {
+                    std::io::ErrorKind::AlreadyExists => {
+                        anyhow::anyhow!("something already exists at {}; move it away and try again", real.display())
+                    }
+                    _ => anyhow::Error::new(e).context(format!("creating {}", real.display())),
+                },
+            )?;
+        let written = (|| -> Result<()> {
+            std::io::copy(&mut std::fs::File::open(&held)?, &mut out)?;
+            std::os::unix::fs::fchown(&out, Some(rec.uid), Some(rec.gid))?;
+            // After chown, which clears the setuid and setgid bits.
+            out.set_permissions(std::fs::Permissions::from_mode(rec.mode))?;
+            out.sync_all()?;
+            Ok(())
+        })();
+        if let Err(e) = written {
+            let _ = std::fs::remove_file(&real);
+            return Err(e.context(format!("restoring {}", real.display())));
+        }
+        let msg = format!("restored {} (owner {}:{}, mode {:o})", real.display(), rec.uid, rec.gid, rec.mode);
+        Ok(match crate::held::forget(&qdir, digest, rec) {
+            Ok(()) => msg,
+            Err(e) => format!("{msg}; the quarantined copy could not be removed: {e}"),
+        })
     }
 }
 
@@ -186,19 +223,25 @@ pub fn live_identity(pid: i32) -> Result<LiveIdentity> {
 
 /// Resolves the path the way the kernel would and refuses anything that is not a plain file
 /// outside system and agent locations. Returns the resolved path.
-pub fn check_quarantine_target(path: &Path, own: &[PathBuf]) -> Result<PathBuf> {
+/// Resolves the folder and refuses system and agent locations. `verb` names the action in errors.
+fn check_location(path: &Path, own: &[PathBuf], verb: &str) -> Result<PathBuf> {
     ensure!(path.is_absolute(), "path must be absolute");
     let name = path.file_name().context("path has no file name")?;
     let parent = path.parent().context("path has no parent")?;
     let real = parent.canonicalize().with_context(|| format!("resolving {}", parent.display()))?.join(name);
     for p in [path, real.as_path()] {
         for pre in PROTECTED_PREFIXES {
-            ensure!(!p.starts_with(pre), "refusing to quarantine under {pre}");
+            ensure!(!p.starts_with(pre), "refusing to {verb} under {pre}");
         }
         for o in own {
-            ensure!(!p.starts_with(o), "refusing to quarantine the agent's own files ({})", o.display());
+            ensure!(!p.starts_with(o), "refusing to {verb} the agent's own files ({})", o.display());
         }
     }
+    Ok(real)
+}
+
+pub fn check_quarantine_target(path: &Path, own: &[PathBuf]) -> Result<PathBuf> {
+    let real = check_location(path, own, "quarantine")?;
     let meta = std::fs::symlink_metadata(&real).with_context(|| format!("{} not found", real.display()))?;
     ensure!(!meta.is_dir(), "refusing to quarantine a directory");
     ensure!(meta.file_type().is_file(), "refusing to quarantine a symlink or special file");
@@ -369,6 +412,51 @@ mod tests {
         let d = std::env::temp_dir().join(format!("nj-respond-{}", uuid::Uuid::new_v4()));
         std::fs::create_dir_all(&d).unwrap();
         d
+    }
+
+    const ABC: &str = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
+
+    #[test]
+    fn restore_puts_the_file_back_once_and_never_over_another() {
+        let d = scratch();
+        let mut r =
+            Responder::new(std::process::id() as i32, -1, "http://127.0.0.1:9".into(), "t".into(), d.join("spool"), true).unwrap();
+        r.state_dir = d.join("state");
+        let f = d.join("payload");
+        let p = f.to_str().unwrap();
+        // Quarantine itself needs root to hash the locked copy, so its result is laid out by hand.
+        let q = d.join("state/quarantine");
+        std::fs::create_dir_all(&q).unwrap();
+        std::fs::write(q.join(ABC), b"abc").unwrap();
+        let me = d.metadata().unwrap();
+        let record = serde_json::json!([{ "original_path": p, "resolved_path": d.canonicalize().unwrap().join("payload"),
+            "uid": me.uid(), "gid": me.gid(), "mode": "4755", "sha256": ABC }]);
+        std::fs::write(q.join(format!("{ABC}.json")), record.to_string()).unwrap();
+
+        std::fs::write(&f, b"new").unwrap();
+        assert!(r.restore(ABC, p).unwrap_err().to_string().contains("already exists"));
+        assert_eq!(std::fs::read(&f).unwrap(), b"new");
+        std::fs::remove_file(&f).unwrap();
+        let elsewhere = d.join("elsewhere");
+        std::os::unix::fs::symlink(&elsewhere, &f).unwrap();
+        assert!(r.restore(ABC, p).is_err());
+        assert!(!elsewhere.exists(), "a symlink at the path is never followed");
+        std::fs::remove_file(&f).unwrap();
+
+        let held = q.join(ABC);
+        std::fs::write(&held, b"abd").unwrap();
+        assert!(r.restore(ABC, p).unwrap_err().to_string().contains("no longer matches"));
+        assert!(!f.exists());
+        std::fs::write(&held, b"abc").unwrap();
+        assert!(r.restore(ABC, "/tmp/other").unwrap_err().to_string().contains("not quarantined from"));
+
+        let msg = r.restore(ABC, p).unwrap();
+        assert!(msg.contains("mode 4755"), "{msg}");
+        assert_eq!(std::fs::read(&f).unwrap(), b"abc");
+        assert_eq!(f.metadata().unwrap().mode() & 0o7777, 0o4755, "setuid survives the chown");
+        assert_eq!(std::fs::read_dir(d.join("state/quarantine")).unwrap().count(), 0);
+        assert!(r.restore(ABC, p).unwrap_err().to_string().contains("no file with that digest"));
+        std::fs::remove_dir_all(&d).unwrap();
     }
 
     #[test]

@@ -13,7 +13,7 @@ The macOS agent needs no kernel extension and no Apple-granted entitlement. It r
 - **Detection.** 65 rules (51 macOS, 14 Linux, three of the macOS rules also run on Linux) in a Sigma-style YAML syntax, mapped to MITRE ATT&CK. Three rule types: single event, ordered sequences with captured values, and thresholds with optional distinct counts. Rules can match on the subject process, its parent, every ancestor, and the signing state of each. Each rule runs only on hosts of its own platform. Full list: [docs/rules.md](docs/rules.md).
 - **Incidents.** Alerts on the same host that share process lineage within a time window are grouped and scored.
 - **Hunting.** Retro-hunt runs any rule over stored history on a read-only connection; indicator search finds paths, hashes, addresses and command lines.
-- **Response.** Kill a process, quarantine a file, or isolate the host with a packet filter ruleset that keeps the agent's link to the server open. Every action is queued on the server, delivered once with the agent's next batch, and reported back with its result.
+- **Response.** Kill a process, quarantine a file and restore it once cleared, or isolate the host with a packet filter ruleset that keeps the agent's link to the server open. Every action is queued on the server, delivered once with the agent's next batch, and reported back with its result.
 - **Console.** Alert queue with bulk triage, alert detail with the process tree and matched events, host pages with a timeline and the response panel, and a rules browser. Every response action needs explicit confirmation; isolation also needs the host name typed.
 
 ![Alert detail with process tree](docs/img/alert-detail.png)

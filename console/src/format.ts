@@ -164,6 +164,8 @@ export function actionTitle(b: ActionBody) {
       return "Isolate host";
     case "release_host":
       return "Release host";
+    case "restore_file":
+      return "Restore file";
     default:
       return b.action;
   }
@@ -171,7 +173,7 @@ export function actionTitle(b: ActionBody) {
 
 export function actionTarget(b: ActionBody) {
   if (b.action === "kill_process") return `pid ${b.pid ?? "?"} (key ${b.key ?? "?"})`;
-  if (b.action === "quarantine_file") return str(b.path);
+  if (b.action === "quarantine_file" || b.action === "restore_file") return str(b.path);
   return "";
 }
 

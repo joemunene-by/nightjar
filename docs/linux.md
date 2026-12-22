@@ -147,6 +147,12 @@ The agent carries out these actions and reports each result to the server:
   special files, the agent's own files, `/usr`, `/bin`, `/sbin`, `/lib*`, `/boot`, `/proc`, `/sys`, `/dev`
   (except `/dev/shm`), and the files in `/etc` that logins and booting depend on. A process that
   is already running from the file keeps running, so kill it as well.
+- **Restore** puts a quarantined file back, from the console's Restore button on a succeeded
+  quarantine. The server names the file from its own record of that quarantine, so a request can
+  only put back what the agent took, at the path it was taken from. The agent checks the held copy
+  against its SHA-256, creates the file through a descriptor of the parent folder, refuses if
+  anything already exists at the path or if the folder now resolves somewhere else, and sets the
+  recorded owner, then mode, including setuid bits. A file can be restored once per quarantine.
 - **Isolate** loads one nftables table, `inet nightjar`, that drops everything in, out and forwarded
   (containers included) except loopback, DHCP, IPv6 neighbour discovery, the server's address and
   port, and DNS when the server is given by name. Open connections are cut too. Other firewall
@@ -163,7 +169,7 @@ The agent carries out these actions and reports each result to the server:
 Actions arrive in the reply to a batch. An agent with no events checks in every 5 seconds, so an
 action on a quiet host does not wait for activity.
 
-`sudo bash sim/respond-linux.sh` checks kill and quarantine end to end with decoys, including the
+`sudo bash sim/respond-linux.sh` checks kill, quarantine and restore end to end with decoys, including the
 refusals. `sudo bash sim/isolate-linux.sh` checks isolation between private network namespaces, so
 the machine's own network is never touched.
 

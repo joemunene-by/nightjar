@@ -106,7 +106,7 @@ export interface Rule {
 }
 
 export interface ActionBody {
-  action: "kill_process" | "quarantine_file" | "isolate_host" | "release_host" | string;
+  action: "kill_process" | "quarantine_file" | "isolate_host" | "release_host" | "restore_file" | string;
   id?: number;
   pid?: number;
   key?: string;
@@ -128,7 +128,8 @@ export type ActionRequest =
   | { action: "kill_process"; key: string }
   | { action: "quarantine_file"; path: string }
   | { action: "isolate_host" }
-  | { action: "release_host" };
+  | { action: "release_host" }
+  | { action: "restore_file"; quarantine: number };
 
 const TOKEN_KEY = "nightjar.adminToken";
 

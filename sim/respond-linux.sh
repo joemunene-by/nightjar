@@ -1,5 +1,5 @@
 #!/bin/bash
-# Checks kill and quarantine end to end on Linux with a throwaway server, the real collector and
+# Checks kill, quarantine and restore end to end on Linux with a throwaway server, the real collector and
 # decoys made here. Run as root after building both release binaries.
 set -euo pipefail
 [ "$EUID" -eq 0 ] || { echo "run as root"; exit 1; }
@@ -42,8 +42,9 @@ def until(what, fn, limit=30):
 
 
 def act(body):
+    global last
     t = time.time()
-    i = api("POST", f"/api/v1/hosts/{host}/actions", body)["id"]
+    i = last = api("POST", f"/api/v1/hosts/{host}/actions", body)["id"]
     row = until("an action result", lambda: next((a for a in api("GET", f"/api/v1/hosts/{host}/actions") if a["id"] == i and a["ok"] is not None), None))
     return row["ok"], row["result"], time.time() - t
 
@@ -77,7 +78,16 @@ for place in (work, shm):
     ok, msg, took = act({"action": "quarantine_file", "path": f})
     good = ok and not os.path.exists(f) and open(held, "rb").read() == data and os.stat(held).st_mode & 0o7777 == 0
     check(f"quarantine from {place}", good, f"{msg} ({took:.1f} s)")
-    for left in (held, held + ".json"):
+    restore = {"action": "restore_file", "quarantine": last}
+    open(f, "wb").write(b"planted")
+    ok, msg, _ = act(restore)
+    check(f"restore to {place} refuses to overwrite", not ok and open(f, "rb").read() == b"planted", msg)
+    os.remove(f)
+    ok, msg, took = act(restore)
+    mode = os.stat(f).st_mode & 0o7777 if os.path.exists(f) else None
+    good = ok and open(f, "rb").read() == data and mode == 0o4755 and not os.path.exists(held)
+    check(f"restore to {place}", good, f"{msg} ({took:.1f} s)")
+    for left in (f, held, held + ".json"):
         if os.path.exists(left):
             os.remove(left)
 
