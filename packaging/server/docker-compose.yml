@@ -5,7 +5,7 @@ services:
     build:
       context: ../..
       dockerfile: packaging/server/Dockerfile
-    image: nightjar-server:0.1.1
+    image: nightjar-server:0.1.2
     env_file: server.env
     ports:
       - "127.0.0.1:8740:8740"
