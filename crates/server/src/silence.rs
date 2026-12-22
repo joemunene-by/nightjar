@@ -40,7 +40,8 @@ pub fn check(store: &Store, now: DateTime<Utc>, after: Duration) -> Result<Vec<i
             process: String::new(),
             events: vec![],
             summary: format!(
-                "{host} has not contacted the server for {mins} minutes (last seen {}). The machine may be off or offline, or someone may have stopped or frozen the agent.",
+                "{host} has not contacted the server for {mins} minute{} (last seen {}). The machine may be off or offline, or someone may have stopped or frozen the agent.",
+                if mins == 1 { "" } else { "s" },
                 seen.format("%Y-%m-%d %H:%M:%S UTC")
             ),
         };
