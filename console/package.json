@@ -17,5 +17,8 @@
     "@preact/preset-vite": "^2.10.6",
     "typescript": "^5.9.3",
     "vite": "^6.4.6"
+  },
+  "overrides": {
+    "css-what": "^8.1.0"
   }
 }
