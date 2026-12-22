@@ -193,9 +193,9 @@ packaging/macos/build-pkg.sh \
   --sign-installer "Developer ID Installer: Example Ltd (TEAMID)"
 
 xcrun notarytool store-credentials nightjar-notary --apple-id you@example.com --team-id TEAMID
-xcrun notarytool submit target/pkg/nightjar-agent-0.1.1.pkg --keychain-profile nightjar-notary --wait
-xcrun stapler staple target/pkg/nightjar-agent-0.1.1.pkg
-spctl --assess --type install -vv target/pkg/nightjar-agent-0.1.1.pkg
+xcrun notarytool submit target/pkg/nightjar-agent-0.1.2.pkg --keychain-profile nightjar-notary --wait
+xcrun stapler staple target/pkg/nightjar-agent-0.1.2.pkg
+spctl --assess --type install -vv target/pkg/nightjar-agent-0.1.2.pkg
 ```
 
 `--sign-app` signs the agent with the hardened runtime, a secure timestamp and the identifier `io.github.joemunene-by.nightjar.agent`, which is what the PPPC code requirement matches. The launcher is a shell script and is covered by the package signature, not by its own.

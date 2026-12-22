@@ -744,7 +744,7 @@ dependencies = [
 
 [[package]]
 name = "nightjar-agent-linux"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "anyhow",
  "aya",
@@ -766,7 +766,7 @@ dependencies = [
 
 [[package]]
 name = "nightjar-detect"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "anyhow",
  "chrono",
@@ -779,7 +779,7 @@ dependencies = [
 
 [[package]]
 name = "nightjar-proto"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "chrono",
  "serde",

@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.2
+
+Adds one Linux detection rule and corrects the macOS install guide. Nothing else has changed.
+
+- New rule `shell-fed-by-download` (high): a shell starts with nothing to run, and curl or wget started from the same parent finishes successfully within 30 seconds. This catches `curl ... | sh` typed at a prompt or run from inside a script. The existing rule, `curl-or-wget-piped-to-shell`, misses those cases because no command line shows the pipe. Installer one-liners copied from vendor documentation also match it.
+- The macOS install guide no longer suggests `sudo --preserve-env=NIGHTJAR_AGENT_TOKEN`, because sudo can write the value of a variable passed that way to its log. Use `--token-file` instead. If you installed that way, check sudo's log and replace the token if it is there.
+- The Linux attack simulation (`sim/linux.sh`) has a step for the new rule, making 17 techniques. CI checks that each one is detected exactly once on a live kernel.
+
 ## 0.1.1
 
 Fixes the Linux x86_64 server, which could stop with "Illegal instruction" on processors without AVX2. That covers many Celeron and Pentium models and most PCs from before 2013. If you run the Linux x86_64 server from 0.1.0 on one of those, please update, even if it seems to work. The Linux agent, the ARM files, the macOS files and the Docker image did not have the problem, and nothing else has changed.
