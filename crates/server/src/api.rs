@@ -273,10 +273,18 @@ async fn rules(State(s): State<Arc<AppState>>, headers: HeaderMap) -> ApiResult<
 #[derive(Deserialize)]
 #[serde(tag = "action", rename_all = "snake_case")]
 enum ActionRequest {
-    KillProcess { key: String },
-    QuarantineFile { path: String },
+    KillProcess {
+        key: String,
+    },
+    QuarantineFile {
+        path: String,
+    },
     IsolateHost,
     ReleaseHost,
+    /// `quarantine` is the id of the successful quarantine action whose file goes back.
+    RestoreFile {
+        quarantine: i64,
+    },
 }
 
 #[derive(serde::Serialize)]
@@ -315,9 +323,43 @@ async fn request_action(
         }
         ActionRequest::IsolateHost => store.queue_action(&host, |id| Action::IsolateHost { id, allow: vec![] })?,
         ActionRequest::ReleaseHost => store.queue_action(&host, |id| Action::ReleaseHost { id })?,
+        ActionRequest::RestoreFile { quarantine } => {
+            let (sha256, path) = restorable(&store, &host, quarantine)?;
+            store.queue_action(&host, |id| Action::RestoreFile { id, quarantine, sha256, path })?
+        }
     };
     tracing::info!(%host, id, "response action queued");
     Ok((StatusCode::CREATED, Json(Created { id })))
+}
+
+/// The server names the file to restore from its own record of the quarantine, so a request can
+/// only ever put back what the agent took, at the path it was taken from.
+fn restorable(store: &crate::store::Store, host: &str, quarantine: i64) -> Result<(String, String), ApiError> {
+    let actions = store.actions(host, usize::MAX)?;
+    let q = actions.iter().find(|a| a.id == quarantine).ok_or(ApiError::NotFound)?;
+    let Ok(Action::QuarantineFile { path, .. }) = serde_json::from_value(q.action.clone()) else {
+        return Err(ApiError::BadRequest(format!("action {quarantine} is not a quarantine")));
+    };
+    if q.ok != Some(true) {
+        return Err(ApiError::Conflict("that quarantine has not succeeded, so there is nothing to restore".into()));
+    }
+    let sha256 = q
+        .result
+        .as_deref()
+        .and_then(|r| r.split("/quarantine/").nth(1))
+        .and_then(|rest| rest.get(..64))
+        .filter(|d| d.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f')))
+        .ok_or_else(|| ApiError::Conflict("the agent's report does not say where it keeps the file".into()))?
+        .to_string();
+    let taken = actions.iter().any(|a| {
+        a.id > quarantine
+            && a.ok != Some(false)
+            && matches!(serde_json::from_value(a.action.clone()), Ok(Action::RestoreFile { quarantine: q, .. }) if q == quarantine)
+    });
+    if taken {
+        return Err(ApiError::Conflict("that file has already been restored, or a restore is waiting for the agent".into()));
+    }
+    Ok((sha256, path))
 }
 
 #[derive(Deserialize)]
@@ -483,6 +525,49 @@ mod action_tests {
         assert_eq!(code, StatusCode::BAD_REQUEST);
         let (code, _) = call(&app, "POST", url, AGENT, serde_json::json!({"action":"isolate_host"})).await;
         assert_eq!(code, StatusCode::UNAUTHORIZED, "the agent token cannot request actions");
+    }
+
+    #[tokio::test]
+    async fn restore_names_the_file_from_the_quarantine_record_and_runs_once() {
+        let app = app();
+        ingest(&app, 0).await;
+        let url = "/api/v1/hosts/mac-1/actions";
+        let restore = |q: &serde_json::Value| serde_json::json!({"action":"restore_file","quarantine": q});
+        let (_, q) = call(&app, "POST", url, ADMIN, serde_json::json!({"action":"quarantine_file","path":"/tmp/payload"})).await;
+        let (code, _) = call(&app, "POST", url, ADMIN, restore(&q["id"])).await;
+        assert_eq!(code, StatusCode::CONFLICT, "not carried out yet");
+
+        ingest(&app, 100).await;
+        let digest = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
+        let msg = format!("quarantined /tmp/payload as /var/lib/nightjar/quarantine/{digest}");
+        call(&app, "POST", &format!("/api/v1/actions/{}/result", q["id"]), AGENT, serde_json::json!({"ok": true, "message": msg}))
+            .await;
+        let (_, iso) = call(&app, "POST", url, ADMIN, serde_json::json!({"action":"isolate_host"})).await;
+        let (code, _) = call(&app, "POST", url, ADMIN, restore(&iso["id"])).await;
+        assert_eq!(code, StatusCode::BAD_REQUEST, "only a quarantine can be restored");
+        let (code, _) = call(&app, "POST", url, ADMIN, restore(&serde_json::json!(9999))).await;
+        assert_eq!(code, StatusCode::NOT_FOUND);
+
+        let (code, r) = call(&app, "POST", url, ADMIN, restore(&q["id"])).await;
+        assert_eq!(code, StatusCode::CREATED);
+        let (code, _) = call(&app, "POST", url, ADMIN, restore(&q["id"])).await;
+        assert_eq!(code, StatusCode::CONFLICT, "one restore at a time");
+
+        let reply = ingest(&app, 200).await;
+        let acts: Vec<Action> = serde_json::from_value(reply["actions"].clone()).unwrap();
+        let restore_action = acts.iter().find(|a| a.id() == r["id"].as_i64().unwrap()).unwrap();
+        let expected = Action::RestoreFile {
+            id: r["id"].as_i64().unwrap(),
+            quarantine: q["id"].as_i64().unwrap(),
+            sha256: digest.into(),
+            path: "/tmp/payload".into(),
+        };
+        assert_eq!(restore_action, &expected);
+
+        let fail = serde_json::json!({"ok": false, "message": "something already exists at /tmp/payload"});
+        call(&app, "POST", &format!("/api/v1/actions/{}/result", r["id"]), AGENT, fail).await;
+        let (code, _) = call(&app, "POST", url, ADMIN, restore(&q["id"])).await;
+        assert_eq!(code, StatusCode::CREATED, "a failed restore can be tried again");
     }
 
     #[tokio::test]

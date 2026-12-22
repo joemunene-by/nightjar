@@ -176,6 +176,14 @@ pub enum Action {
     ReleaseHost {
         id: i64,
     },
+    /// Puts a quarantined file back where it came from. `quarantine` is the id of the
+    /// quarantine action; the agent restores only a held file recorded as taken from `path`.
+    RestoreFile {
+        id: i64,
+        quarantine: i64,
+        sha256: String,
+        path: String,
+    },
 }
 
 impl Action {
@@ -184,7 +192,8 @@ impl Action {
             Action::KillProcess { id, .. }
             | Action::QuarantineFile { id, .. }
             | Action::IsolateHost { id, .. }
-            | Action::ReleaseHost { id } => *id,
+            | Action::ReleaseHost { id }
+            | Action::RestoreFile { id, .. } => *id,
         }
     }
 
@@ -194,6 +203,7 @@ impl Action {
             Action::QuarantineFile { .. } => "quarantine_file",
             Action::IsolateHost { .. } => "isolate_host",
             Action::ReleaseHost { .. } => "release_host",
+            Action::RestoreFile { .. } => "restore_file",
         }
     }
 }

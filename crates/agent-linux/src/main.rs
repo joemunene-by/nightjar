@@ -2,6 +2,9 @@ mod btf;
 #[cfg(test)]
 mod detect_tests;
 #[cfg(target_os = "linux")]
+#[path = "../../agent/src/held.rs"]
+mod held;
+#[cfg(target_os = "linux")]
 mod isolate;
 #[cfg(target_os = "linux")]
 mod live;

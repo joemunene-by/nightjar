@@ -214,7 +214,24 @@ export function ActionDialog(props: { host: string; spec: ActionSpec | null; onC
   );
 }
 
-export function ActionHistory({ rows, now }: { rows: ActionRow[]; now: number }) {
+/** A succeeded quarantine can be restored unless a later restore of it is waiting or succeeded. */
+function restorable(a: ActionRow, rows: ActionRow[]) {
+  if (actionBody(a).action !== "quarantine_file" || a.ok !== true) return false;
+  return !rows.some((r) => {
+    const b = actionBody(r);
+    return b.action === "restore_file" && b.quarantine === a.id && r.ok !== false;
+  });
+}
+
+export function ActionHistory({
+  rows,
+  now,
+  onRestore,
+}: {
+  rows: ActionRow[];
+  now: number;
+  onRestore?: (quarantine: ActionRow) => void;
+}) {
   return (
     <ol class="actions-list">
       {rows.map((a) => {
@@ -245,6 +262,11 @@ export function ActionHistory({ rows, now }: { rows: ActionRow[]; now: number })
               </div>
             </dl>
             {a.result && <p class={`action-result${a.ok === false ? " failed" : ""}`}>{a.result}</p>}
+            {onRestore && restorable(a, rows) && (
+              <Button class="action-restore" onClick={() => onRestore(a)}>
+                Restore file
+              </Button>
+            )}
             {!a.delivered && (
               <p class="muted action-note">
                 Queued <Time iso={a.requested} now={now} relative />. The agent picks it up when it next sends events.

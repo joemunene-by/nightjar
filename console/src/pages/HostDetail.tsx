@@ -1,5 +1,5 @@
 import { useEffect, useState } from "preact/hooks";
-import { api, ApiError } from "../api";
+import { type ActionRow, api, ApiError } from "../api";
 import { ActionDialog, ActionHistory, type ActionSpec, EventList } from "../components";
 import { actionBody, actionState, EVENT_KINDS, kindLabel } from "../format";
 import { IconChevronLeft } from "../icons";
@@ -137,6 +137,25 @@ export function HostDetailPage({ host }: { host: string }) {
             The agent on <strong>{host}</strong> will quarantine this file:
           </p>
           <p class="mono path-block">{p}</p>
+        </>
+      ),
+    });
+  };
+
+  const askRestore = (q: ActionRow) => {
+    const path = String(actionBody(q).path ?? "");
+    setSpec({
+      request: { action: "restore_file", quarantine: q.id },
+      title: `Restore a file on ${host}?`,
+      confirmLabel: "Restore file",
+      body: (
+        <>
+          <p>
+            The agent on <strong>{host}</strong> will put this file back where it was quarantined from, with its original owner and
+            permissions:
+          </p>
+          <p class="mono path-block">{path}</p>
+          <p>Only restore a file you have checked and know is safe. The agent refuses if something else now exists at that path.</p>
         </>
       ),
     });
@@ -322,7 +341,7 @@ export function HostDetailPage({ host }: { host: string }) {
               ) : actionRows.length === 0 ? (
                 <p class="muted">No response actions have been requested for this host.</p>
               ) : (
-                <ActionHistory rows={actionRows} now={now} />
+                <ActionHistory rows={actionRows} now={now} onRestore={askRestore} />
               )}
             </section>
           )}

@@ -1342,6 +1342,10 @@ a.strong {
   font-size: var(--text-sm);
 }
 
+.action-restore {
+  margin-top: var(--s2);
+}
+
 /* Rules */
 
 .rules {
