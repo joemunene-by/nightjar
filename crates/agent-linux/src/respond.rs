@@ -544,9 +544,13 @@ mod tests {
         std::fs::write(&f, b"abc").unwrap();
         std::fs::set_permissions(&f, std::fs::Permissions::from_mode(0o4755)).unwrap();
         r.quarantine(&f).unwrap();
+        // Root reads the locked copy regardless of its mode; the tests run unprivileged.
+        let (held, _) = held(&d);
+        std::fs::set_permissions(&held, std::fs::Permissions::from_mode(0o600)).unwrap();
 
         std::fs::write(&f, b"new").unwrap();
-        assert!(err(r.restore(ABC, p)).contains("already exists"));
+        let e = err(r.restore(ABC, p));
+        assert!(e.contains("already exists"), "{e}");
         assert_eq!(std::fs::read(&f).unwrap(), b"new");
         std::fs::remove_file(&f).unwrap();
         let elsewhere = d.join("elsewhere");
@@ -555,10 +559,9 @@ mod tests {
         assert!(!elsewhere.exists(), "a symlink at the path is never followed");
         std::fs::remove_file(&f).unwrap();
 
-        let (held, _) = held(&d);
-        std::fs::set_permissions(&held, std::fs::Permissions::from_mode(0o600)).unwrap();
         std::fs::write(&held, b"abd").unwrap();
-        assert!(err(r.restore(ABC, p)).contains("no longer matches"));
+        let e = err(r.restore(ABC, p));
+        assert!(e.contains("no longer matches"), "{e}");
         assert!(!f.exists());
         std::fs::write(&held, b"abc").unwrap();
         assert!(err(r.restore(ABC, "/tmp/other")).contains("not quarantined from"));
