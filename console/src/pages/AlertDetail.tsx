@@ -158,7 +158,14 @@ export function AlertDetailPage({ id }: { id: string }) {
               <h2>Process tree</h2>
               <span class="muted">Ancestors above, the alerting process highlighted, its children below. Select a process to see its events.</span>
             </div>
-            {tree ? (
+            {!alert.process ? (
+              <EmptyState title="This alert is about the agent, not a process.">
+                <p>
+                  The server raised it because <span class="mono">{alert.host}</span> stopped checking in. Look at the host's last
+                  events, then check whether the machine is on and the agent is running.
+                </p>
+              </EmptyState>
+            ) : tree ? (
               <div class="panel tree-panel">
                 <ProcessTree tree={tree} selected={selKey} onSelect={(p) => setSelectedKey(p.key)} />
               </div>

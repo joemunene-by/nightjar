@@ -325,7 +325,7 @@ function AlertRowView(props: {
       <td class="col-host">
         <Link href={`/hosts/${encodeURIComponent(a.host)}`}>{a.host}</Link>
       </td>
-      <td class="col-proc mono num">pid {a.process.split(".")[0]}</td>
+      <td class="col-proc mono num">{a.process ? `pid ${a.process.split(".")[0]}` : "agent"}</td>
       <td class="col-time">
         <Time iso={a.time} />
         <span class="cell-sub">

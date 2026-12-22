@@ -2,6 +2,7 @@ mod api;
 mod hunt;
 mod incidents;
 mod retention;
+mod silence;
 mod store;
 
 use std::net::SocketAddr;
@@ -28,6 +29,9 @@ struct Cli {
     retention_days: u32,
     #[arg(long, default_value_t = 60)]
     retention_interval_mins: u64,
+    /// Raise an alert when an agent has not checked in for this many minutes; 0 turns it off.
+    #[arg(long, default_value_t = 5)]
+    silent_after_mins: u32,
     /// Rewrite the database once so deleted space is returned to the disk, then exit. Run it with
     /// the server stopped; it needs about twice the database size free.
     #[arg(long)]
@@ -69,6 +73,9 @@ async fn main() -> Result<()> {
     if cli.retention_days > 0 {
         spawn_retention(cli.db.clone(), cli.retention_days, cli.retention_interval_mins);
     }
+    if cli.silent_after_mins > 0 {
+        spawn_silence_check(state.clone(), cli.silent_after_mins);
+    }
     let app = with_console(api::router(state), &cli.console).layer(tower_http::trace::TraceLayer::new_for_http());
     let listener = tokio::net::TcpListener::bind(cli.listen).await?;
     tracing::info!(addr = %cli.listen, db = %cli.db.display(), "listening");
@@ -103,6 +110,25 @@ fn spawn_retention(db: PathBuf, days: u32, every_mins: u64) {
                 Ok(Ok(p)) => tracing::info!(events = p.events, processes = p.processes, pages = p.vacuumed_pages, "retention pass"),
                 Ok(Err(e)) => tracing::warn!(error = %e, "retention pass failed"),
                 Err(e) => tracing::warn!(error = %e, "retention task panicked"),
+            }
+        }
+    });
+}
+
+fn spawn_silence_check(state: Arc<api::AppState>, after_mins: u32) {
+    let after = chrono::Duration::minutes(after_mins.into());
+    tokio::spawn(async move {
+        let mut tick = tokio::time::interval(std::time::Duration::from_secs(60));
+        tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+        loop {
+            tick.tick().await;
+            let state = state.clone();
+            let res =
+                tokio::task::spawn_blocking(move || silence::check(&state.store.lock().unwrap(), chrono::Utc::now(), after)).await;
+            match res {
+                Ok(Ok(_)) => {}
+                Ok(Err(e)) => tracing::warn!(error = %e, "silence check failed"),
+                Err(e) => tracing::warn!(error = %e, "silence check panicked"),
             }
         }
     });
