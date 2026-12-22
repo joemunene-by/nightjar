@@ -22,7 +22,7 @@ mod wire;
 
 use std::path::PathBuf;
 
-use anyhow::{Context, Result};
+use anyhow::{Context, Result, bail};
 use clap::{Parser, Subcommand};
 
 #[derive(Parser)]
@@ -47,6 +47,9 @@ enum Cmd {
         server: Option<String>,
         #[arg(long, env = "NIGHTJAR_AGENT_TOKEN", hide_env_values = true)]
         token: Option<String>,
+        /// Read the agent token from a root-only file instead of the environment.
+        #[arg(long, conflicts_with = "token")]
+        token_file: Option<PathBuf>,
         /// Where undeliverable batches wait for the server to come back.
         #[arg(long, default_value = "/var/lib/nightjar/spool")]
         spool: PathBuf,
@@ -81,11 +84,15 @@ async fn main() -> Result<()> {
             Ok(())
         }
         Cmd::RestoreIsolation => restore_isolation(),
-        Cmd::Run { out, server, token, spool, bpf, isolate_dry_run } => {
+        Cmd::Run { out, server, token, token_file, spool, bpf, isolate_dry_run } => {
+            let token = match token_file {
+                Some(f) => Some(read_token(&f)?),
+                None => token,
+            };
             let ship = match server {
                 Some(url) => Some(ship::ShipConfig {
                     url,
-                    token: token.context("--server needs --token or NIGHTJAR_AGENT_TOKEN")?,
+                    token: token.context("--server needs --token, --token-file or NIGHTJAR_AGENT_TOKEN")?,
                     host: host.clone(),
                     spool,
                     max_batch: 500,
@@ -119,6 +126,17 @@ fn restore_isolation() -> Result<()> {
 #[cfg(not(target_os = "linux"))]
 fn restore_isolation() -> Result<()> {
     anyhow::bail!("restore-isolation needs Linux")
+}
+
+fn read_token(path: &std::path::Path) -> Result<String> {
+    use std::os::unix::fs::MetadataExt;
+    let meta = std::fs::metadata(path).with_context(|| format!("reading {}", path.display()))?;
+    if meta.mode() & 0o077 != 0 {
+        bail!("{} must not be readable by group or others", path.display());
+    }
+    let t = std::fs::read_to_string(path)?.trim().to_string();
+    anyhow::ensure!(t.len() >= 24, "token in {} is shorter than 24 characters", path.display());
+    Ok(t)
 }
 
 fn node_name() -> String {

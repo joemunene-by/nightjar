@@ -121,6 +121,8 @@ sudo systemctl enable --now nightjar-agent
 journalctl -u nightjar-agent -f
 ```
 
+systemd reads `agent.env` as root and hands the token to the agent in its environment, which only root can read. To run the agent by hand without putting the token in your shell or in sudo's log, put it in a file only root can read and pass `--token-file PATH` instead of `--token`. The agent refuses a file that group or others can read.
+
 `nightjar-isolation` does nothing unless the host was isolated when it went down.
 
 Checked with a real restart on 19 December 2026 (Linux Mint 22, kernel 6.8.0-155, Wi-Fi through
